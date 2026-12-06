@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>OmaWebDeck — Layout Editor &amp; Setup</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="setup-body">
+  <div class="setup-wrap">
+    <header class="waybar">
+      <div class="bar-left">
+        <span class="brand">OMAWEBDECK // STUDIO</span>
+        <span id="setup-theme-badge" class="chip">THEME: --</span>
+        <span id="setup-omarchy-badge" class="chip">OMARCHY: --</span>
+      </div>
+      <div class="bar-right">
+        <button id="btn-tab-layout" class="chip chip-accent">LAYOUT EDITOR</button>
+        <button id="btn-tab-pair" class="chip">PAIR &amp; QR</button>
+        <button id="btn-tab-json" class="chip">RAW JSON</button>
+        <a class="chip" href="/">OPEN DECK</a>
+      </div>
+    </header>
+
+    <!-- TAB 1: VISUAL LAYOUT EDITOR (PhoneBox #pages inspired, Hyprland styling) -->
+    <section id="tab-layout" class="setup-tab active">
+      <div class="editor-shell">
+        <!-- Left: Pages & Quick Templates -->
+        <aside class="panel editor-sidebar">
+          <div class="panel-head">
+            <span class="ctrl-label">DECK PAGES</span>
+            <button id="btn-add-page" class="chip-btn chip-accent">+ PAGE</button>
+          </div>
+          <div id="ed-pages" class="ed-page-list"></div>
+
+          <div class="ctrl-label" style="margin-top:8px;">OMARCHY / HYPRLAND CATALOG</div>
+          <div id="ed-catalog" class="ed-catalog"></div>
+        </aside>
+
+        <!-- Center: Visual Phone Preview Grid -->
+        <div class="panel editor-canvas">
+          <div class="panel-head">
+            <div class="ctrl-row" style="align-items:center; flex:1;">
+              <input id="ed-page-title" class="ctrl-select" placeholder="Page Title">
+              <select id="ed-page-cols" class="ctrl-select" style="max-width:120px;">
+                <option value="2">2 cols</option>
+                <option value="3">3 cols</option>
+                <option value="4" selected>4 cols</option>
+                <option value="6">6 cols</option>
+              </select>
+            </div>
+            <div class="panel-actions">
+              <button id="btn-add-tile" class="chip-btn">+ TILE</button>
+              <button id="btn-del-page" class="chip-btn">DEL PAGE</button>
+              <button id="btn-save-visual" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
+            </div>
+          </div>
+
+          <div class="phone-frame">
+            <div class="phone-bar">
+              <span>OMAWEBDECK PREVIEW</span>
+              <span id="ed-page-meta">--</span>
+            </div>
+            <div id="ed-grid" class="deck-grid ed-grid"></div>
+          </div>
+          <div id="ed-status" class="muted-text">Click any tile to edit, reorder, or add from the Omarchy catalog.</div>
+        </div>
+
+        <!-- Right: Tile Inspector -->
+        <aside class="panel editor-inspector">
+          <div class="ctrl-label">TILE INSPECTOR</div>
+          <div id="ed-no-sel" class="muted-text">Select a tile in the preview grid to edit its properties.</div>
+          <div id="ed-inspector-form" class="inspector-form" hidden>
+            <div class="ctrl-group">
+              <label class="ctrl-label">LABEL</label>
+              <input id="ins-label" class="ctrl-select">
+            </div>
+            <div class="ctrl-group">
+              <label class="ctrl-label">SUBTITLE</label>
+              <input id="ins-sub" class="ctrl-select">
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <label class="ctrl-label">ICON</label>
+                <select id="ins-icon" class="ctrl-select">
+                  <option value="terminal">terminal (&gt;_)</option>
+                  <option value="globe">globe (◎)</option>
+                  <option value="search">search (⌕)</option>
+                  <option value="lock">lock (⊘)</option>
+                  <option value="grid">grid (⊞)</option>
+                  <option value="camera">camera (◉)</option>
+                  <option value="mic">mic (●)</option>
+                  <option value="volume">volume (♫)</option>
+                  <option value="maximize">maximize (⤢)</option>
+                  <option value="palette">palette (◈)</option>
+                  <option value="image">image (▣)</option>
+                  <option value="moon">moon (◐)</option>
+                  <option value="coffee">coffee (♨)</option>
+                  <option value="layers">layers (❐)</option>
+                  <option value="x">close (✕)</option>
+                </select>
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">ACCENT COLOR</label>
+                <select id="ins-color" class="ctrl-select">
+                  <option value="accent">accent</option>
+                  <option value="blue">blue</option>
+                  <option value="cyan">cyan</option>
+                  <option value="green">green</option>
+                  <option value="yellow">yellow</option>
+                  <option value="orange">orange</option>
+                  <option value="red">red</option>
+                  <option value="magenta">magenta</option>
+                </select>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <label class="ctrl-label">ACTION KIND</label>
+                <select id="ins-kind" class="ctrl-select">
+                  <option value="shell">shell</option>
+                  <option value="hyprctl">hyprctl</option>
+                  <option value="workspace">workspace</option>
+                  <option value="audio">audio</option>
+                  <option value="media">media</option>
+                </select>
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">COL SPAN</label>
+                <select id="ins-span" class="ctrl-select">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                </select>
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <label class="ctrl-label">COMMAND</label>
+              <input id="ins-cmd" class="ctrl-select">
+            </div>
+            <div class="ctrl-row">
+              <button id="btn-tile-left" class="chip-btn">← MOVE</button>
+              <button id="btn-tile-right" class="chip-btn">MOVE →</button>
+            </div>
+            <button id="btn-tile-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE TILE</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: PAIR & QR -->
+    <section id="tab-pair" class="setup-tab">
+      <div class="setup-grid">
+        <section class="panel">
+          <div class="ctrl-label">1. INSTANT HTTP ACCESS &amp; iOS CA CERT</div>
+          <p class="muted-text">Open directly on iPhone Safari for Dashboards + Deck immediately, or tap <b>Enable HTTPS</b> inside to install the local Root CA for Webcam.</p>
+          <div class="qr-row">
+            <img class="qr-img" src="/api/qr?target=http" alt="HTTP QR">
+            <div class="qr-meta">
+              <code id="url-http">--</code>
+              <a class="chip-btn" href="/ca-setup">OPEN iOS CA SETUP PAGE</a>
+              <div class="muted-text" id="all-ips"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="ctrl-label">2. HTTPS PWA + WEBCAM</div>
+          <p class="muted-text">After trusting the local CA once in iOS Settings, scan this QR and tap <b>Share → Add to Home Screen</b>.</p>
+          <div class="qr-row">
+            <img class="qr-img" src="/api/qr?target=https" alt="HTTPS QR">
+            <div class="qr-meta">
+              <code id="url-https">--</code>
+              <div class="diag-box" id="v4l2-diag">Checking v4l2loopback...</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" style="grid-column:1 / -1;">
+          <div class="panel-head">
+            <div>
+              <div class="ctrl-label">3. LOCAL P2P 4K WEBCAM RECEIVER (OBS BROWSER SOURCE)</div>
+              <div class="muted-text">100% local LAN WebRTC (Safari ↔ OBS Chromium, ~40ms lip-sync latency, zero internet). Paste into OBS → Sources → Browser (1920×1080 or 3840×2160) → Start Virtual Camera.</div>
+            </div>
+            <div class="panel-actions">
+              <a id="btn-test-rx" class="chip-btn" href="/cam-receiver" target="_blank" rel="noopener">TEST IN BROWSER</a>
+              <button id="btn-copy-obs" class="chip-btn chip-accent">COPY OBS URL</button>
+            </div>
+          </div>
+          <code id="url-obs" style="display:block;padding:8px;word-break:break-all;">--</code>
+        </section>
+      </div>
+    </section>
+
+    <!-- TAB 3: RAW JSON -->
+    <section id="tab-json" class="setup-tab">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="ctrl-label">RAW CONFIGURATION (JSON → config.toml)</div>
+            <div class="muted-text">Saved to <code id="cfg-path">--</code> · Pushes live to connected phones.</div>
+          </div>
+          <div class="panel-actions">
+            <button id="btn-reload-cfg" class="chip-btn">RELOAD</button>
+            <button id="btn-save-cfg" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
+          </div>
+        </div>
+        <textarea id="cfg-editor" class="cfg-editor" spellcheck="false"></textarea>
+        <div id="cfg-status" class="muted-text"></div>
+      </section>
+    </section>
+  </div>
+
+  <script src="/setup.js"></script>
+</body>
+</html>

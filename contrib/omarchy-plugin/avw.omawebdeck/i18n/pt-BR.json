@@ -1,0 +1,19 @@
+{
+  "title": "OmaWebDeck",
+  "tooltip.offline": "OmaWebDeck: Servidor parado",
+  "tooltip.online": "OmaWebDeck: Online",
+  "tooltip.live": "OmaWebDeck: Câmera AO VIVO (%1)",
+  "status.server_on": "Servidor: Ativo",
+  "status.server_off": "Servidor: Parado",
+  "status.cam_live": "Câmera: AO VIVO (%1 receptor)",
+  "status.cam_standby": "Câmera: Em espera",
+  "status.obs_on": "OBS Virtual Cam: Ativo",
+  "status.obs_off": "OBS Virtual Cam: Desligado",
+  "btn.start_server": "Iniciar Servidor",
+  "btn.stop_server": "Parar Servidor",
+  "btn.start_obs": "Ligar OBS Virtual Cam (Minimizado)",
+  "btn.stop_obs": "Desligar OBS Virtual Cam",
+  "btn.open_setup": "Abrir Editor de Layout & QR",
+  "btn.open_receiver": "Ver Câmera no Navegador",
+  "btn.open_agent": "Organizar Layout com Agente IA"
+}

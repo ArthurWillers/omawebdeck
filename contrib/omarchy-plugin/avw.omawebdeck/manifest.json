@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "avw.omawebdeck",
+  "name": "OmaWebDeck",
+  "version": "1.0.0",
+  "author": "avw",
+  "description": "Control OmaWebDeck server, OBS Virtual Camera, Layout Studio, and AI layout agent from the bar",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "OmaWebDeck",
+    "description": "Controls OmaWebDeck server, webcam receiver, and AI layout assistant",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "title": "OmaWebDeck",
+  "tooltip.offline": "OmaWebDeck: Server offline",
+  "tooltip.online": "OmaWebDeck: Online",
+  "tooltip.live": "OmaWebDeck: Camera LIVE (%1)",
+  "status.server_on": "Server: Running",
+  "status.server_off": "Server: Stopped",
+  "status.cam_live": "Camera: LIVE (%1 receiver)",
+  "status.cam_standby": "Camera: Standby",
+  "status.obs_on": "OBS Virtual Cam: Running",
+  "status.obs_off": "OBS Virtual Cam: Off",
+  "btn.start_server": "Start Server",
+  "btn.stop_server": "Stop Server",
+  "btn.start_obs": "Start OBS Virtual Cam (Tray)",
+  "btn.stop_obs": "Stop OBS Virtual Cam",
+  "btn.open_setup": "Open Layout Studio & QR",
+  "btn.open_receiver": "Preview Cam in Browser",
+  "btn.open_agent": "Organize Deck with AI Agent"
+}

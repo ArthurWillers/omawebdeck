@@ -1,0 +1,64 @@
+#!/bin/bash
+set -euo pipefail
+
+cmd="${1:-status}"
+
+case "$cmd" in
+  status)
+    running=0
+    if systemctl --user is-active --quiet omawebdeck.service 2>/dev/null; then
+      running=1
+    fi
+    obs_on=0
+    if pgrep -x obs >/dev/null 2>&1; then
+      obs_on=1
+    fi
+    cam_live=0
+    receivers=0
+    url="https://127.0.0.1:8443"
+    if [[ "$running" -eq 1 ]]; then
+      info=$(curl -s --max-time 1 http://127.0.0.1:8442/api/info 2>/dev/null || true)
+      if [[ -n "$info" ]]; then
+        parsed=$(python3 -c '
+import sys, json
+try:
+    d = json.loads(sys.stdin.read())
+    print(d.get("https_url", "https://127.0.0.1:8443"))
+except Exception:
+    print("https://127.0.0.1:8443")
+' <<< "$info" 2>/dev/null || echo "https://127.0.0.1:8443")
+        url="$parsed"
+      fi
+    fi
+    printf "running=%d\nobs=%d\ncam_live=%d\nreceivers=%d\nurl=%s\n" "$running" "$obs_on" "$cam_live" "$receivers" "$url"
+    ;;
+
+  toggle-server)
+    if systemctl --user is-active --quiet omawebdeck.service 2>/dev/null; then
+      systemctl --user stop omawebdeck.service
+    else
+      systemctl --user start omawebdeck.service
+    fi
+    ;;
+
+  toggle-obs)
+    if pgrep -x obs >/dev/null 2>&1; then
+      pkill -TERM -x obs || true
+    else
+      nohup obs --profile "OmaWebDeck" --collection "OmaWebDeck" --startvirtualcam --minimize-to-tray --disable-shutdown-check >/dev/null 2>&1 &
+    fi
+    ;;
+
+  open-setup)
+    xdg-open "http://127.0.0.1:8442/setup" >/dev/null 2>&1 &
+    ;;
+
+  open-receiver)
+    xdg-open "http://127.0.0.1:8442/cam-receiver" >/dev/null 2>&1 &
+    ;;
+
+  open-agent)
+    cd "${XDG_CONFIG_HOME:-$HOME/.config}/omawebdeck" 2>/dev/null || cd "$HOME"
+    exec omarchy agent prompt "Use a skill omawebdeck (~/.gemini/config/skills/omawebdeck/SKILL.md) para me ajudar a organizar, personalizar e editar as páginas, botões, temas e configurações do OmaWebDeck em ~/.config/omawebdeck/config.toml. Sempre rode 'omawebdeck reload' após salvar para atualizar o iPhone ao vivo."
+    ;;
+esac

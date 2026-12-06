@@ -1,0 +1,8 @@
+#!/bin/bash
+# Install with: omawebdeck install-omarchy
+# Or copy to: ~/.config/omarchy/hooks/theme-set.d/omawebdeck-theme-sync
+set -u
+
+if command -v omawebdeck >/dev/null 2>&1; then
+  omawebdeck reload-theme >/dev/null 2>&1 || true
+fi
