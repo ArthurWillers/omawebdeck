@@ -44,7 +44,11 @@ func ExecuteButton(cfg config.Config, btn config.Button) error {
 			return fmt.Errorf("shell execution is disabled in config.toml")
 		}
 		cmd := exec.Command("sh", "-c", btn.Command)
-		return cmd.Start()
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		go func() { _ = cmd.Wait() }()
+		return nil
 
 	default:
 		return fmt.Errorf("unsupported action kind %q", btn.Kind)

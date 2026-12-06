@@ -7,19 +7,51 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
-type HyprlandState struct {
-	Available       bool   `json:"available"`
-	ActiveWorkspace int    `json:"active_workspace"`
-	ActiveTitle     string `json:"active_title"`
-	ActiveClass     string `json:"active_class"`
+var (
+	hyprctlOnce sync.Once
+	hyprctlPath string
+)
+
+func hasHyprctl() bool {
+	hyprctlOnce.Do(func() {
+		hyprctlPath, _ = exec.LookPath("hyprctl")
+	})
+	return hyprctlPath != ""
+}
+
+type MonitorWS struct {
+	Name            string `json:"name"`
+	Focused         bool   `json:"focused"`
+	ActiveWS        int    `json:"active_ws"`
 	Workspaces      []int  `json:"workspaces"`
+	EmptyWorkspaces []int  `json:"empty_workspaces,omitempty"`
+}
+
+type HyprlandState struct {
+	Available       bool        `json:"available"`
+	ActiveWorkspace int         `json:"active_workspace"`
+	ActiveTitle     string      `json:"active_title"`
+	ActiveClass     string      `json:"active_class"`
+	Workspaces      []int       `json:"workspaces"`
+	Monitors        []MonitorWS `json:"monitors,omitempty"`
 }
 
 type hyprWorkspace struct {
-	ID int `json:"id"`
+	ID      int    `json:"id"`
+	Monitor string `json:"monitor"`
+	Windows int    `json:"windows"`
+}
+
+type hyprMonitor struct {
+	Name            string `json:"name"`
+	Focused         bool   `json:"focused"`
+	ActiveWorkspace struct {
+		ID int `json:"id"`
+	} `json:"activeWorkspace"`
 }
 
 type hyprWindow struct {
@@ -28,14 +60,25 @@ type hyprWindow struct {
 }
 
 func ReadHyprlandState() HyprlandState {
-	if _, err := exec.LookPath("hyprctl"); err != nil {
+	if !hasHyprctl() {
 		return HyprlandState{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 
-	outWS, err := exec.CommandContext(ctx, "hyprctl", "activeworkspace", "-j").Output()
-	if err != nil {
+	var (
+		outWS, outWin, outAll, outMon []byte
+		errWS, errWin, errAll, errMon error
+		wg                            sync.WaitGroup
+	)
+	wg.Add(4)
+	go func() { defer wg.Done(); outWS, errWS = exec.CommandContext(ctx, hyprctlPath, "activeworkspace", "-j").Output() }()
+	go func() { defer wg.Done(); outWin, errWin = exec.CommandContext(ctx, hyprctlPath, "activewindow", "-j").Output() }()
+	go func() { defer wg.Done(); outAll, errAll = exec.CommandContext(ctx, hyprctlPath, "workspaces", "-j").Output() }()
+	go func() { defer wg.Done(); outMon, errMon = exec.CommandContext(ctx, hyprctlPath, "monitors", "-j").Output() }()
+	wg.Wait()
+
+	if errWS != nil {
 		return HyprlandState{}
 	}
 	var active hyprWorkspace
@@ -48,7 +91,7 @@ func ReadHyprlandState() HyprlandState {
 		ActiveWorkspace: active.ID,
 	}
 
-	if outWin, err := exec.CommandContext(ctx, "hyprctl", "activewindow", "-j").Output(); err == nil {
+	if errWin == nil {
 		var w hyprWindow
 		if json.Unmarshal(outWin, &w) == nil {
 			st.ActiveTitle = truncate(w.Title, 42)
@@ -56,18 +99,91 @@ func ReadHyprlandState() HyprlandState {
 		}
 	}
 
-	if outAll, err := exec.CommandContext(ctx, "hyprctl", "workspaces", "-j").Output(); err == nil {
+	wsByMon := make(map[string][]hyprWorkspace)
+	occupied := make(map[int]bool)
+	if errAll == nil {
 		var list []hyprWorkspace
 		if json.Unmarshal(outAll, &list) == nil {
 			for _, ws := range list {
 				if ws.ID > 0 {
-					st.Workspaces = append(st.Workspaces, ws.ID)
+					if ws.Windows > 0 {
+						occupied[ws.ID] = true
+						st.Workspaces = append(st.Workspaces, ws.ID)
+					}
+					wsByMon[ws.Monitor] = append(wsByMon[ws.Monitor], ws)
 				}
 			}
 			sort.Ints(st.Workspaces)
 		}
 	}
+
+	if errMon == nil {
+		var mons []hyprMonitor
+		if json.Unmarshal(outMon, &mons) == nil {
+			for _, m := range mons {
+				seen := make(map[int]bool)
+				var list []int
+				var emptyList []int
+
+				for _, ws := range wsByMon[m.Name] {
+					if ws.Windows > 0 && !seen[ws.ID] {
+						seen[ws.ID] = true
+						list = append(list, ws.ID)
+					}
+				}
+				if m.ActiveWorkspace.ID > 0 && !seen[m.ActiveWorkspace.ID] {
+					seen[m.ActiveWorkspace.ID] = true
+					list = append(list, m.ActiveWorkspace.ID)
+					if !occupied[m.ActiveWorkspace.ID] {
+						emptyList = append(emptyList, m.ActiveWorkspace.ID)
+					}
+				}
+
+				if len(emptyList) == 0 {
+					base := 0
+					if m.ActiveWorkspace.ID > 0 {
+						base = ((m.ActiveWorkspace.ID - 1) / 10) * 10
+					}
+					for slot := 1; slot <= 10; slot++ {
+						id := base + slot
+						if !seen[id] && !occupied[id] {
+							seen[id] = true
+							list = append(list, id)
+							emptyList = append(emptyList, id)
+							break
+						}
+					}
+				}
+
+				sort.Ints(list)
+				sort.Ints(emptyList)
+				st.Monitors = append(st.Monitors, MonitorWS{
+					Name:            m.Name,
+					Focused:         m.Focused,
+					ActiveWS:        m.ActiveWorkspace.ID,
+					Workspaces:      list,
+					EmptyWorkspaces: emptyList,
+				})
+			}
+		}
+	}
 	return st
+}
+
+// FocusGlobalWorkspace focuses a specific workspace ID, targeting a specific monitor when provided.
+func FocusGlobalWorkspace(ws int, monitor string) error {
+	monitor = strings.TrimSpace(monitor)
+	if monitor != "" {
+		monLua := fmt.Sprintf(`hl.dsp.focus({ monitor = %q })`, monitor)
+		if err := runHyprctlArgs("dispatch", monLua); err != nil {
+			_ = runHyprctlArgs("dispatch", "focusmonitor", monitor)
+		}
+	}
+	wsLua := fmt.Sprintf(`hl.dsp.focus({ workspace = "%d" })`, ws)
+	if err := runHyprctlArgs("dispatch", wsLua); err == nil {
+		return nil
+	}
+	return runHyprctlArgs("dispatch", "workspace", fmt.Sprintf("%d", ws))
 }
 
 // SwitchWorkspace switches workspaces with full Omarchy multi-monitor support:
@@ -115,8 +231,8 @@ func runHyprctlArgs(args ...string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "hyprctl", args...)
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
+	msg := strings.TrimSpace(string(out))
+	if err != nil || strings.HasPrefix(msg, "error:") || msg == "unknown request" {
 		if msg != "" {
 			return fmt.Errorf("hyprctl: %s", msg)
 		}

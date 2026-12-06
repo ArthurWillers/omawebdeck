@@ -12,24 +12,24 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Config holds all OmaWebDeck runtime and deck settings.
+// Config holds all OmaWebDeck runtime, dashboard, and deck settings.
 type Config struct {
-	Server ServerConfig `toml:"server" json:"server"`
-	Theme  ThemeConfig  `toml:"theme" json:"theme"`
-	Webcam WebcamConfig `toml:"webcam" json:"webcam"`
-	Pages  []Page       `toml:"pages" json:"pages"`
+	Server     ServerConfig `toml:"server" json:"server"`
+	Theme      ThemeConfig  `toml:"theme" json:"theme"`
+	Webcam     WebcamConfig `toml:"webcam" json:"webcam"`
+	Dashboards []Dashboard  `toml:"dashboards" json:"dashboards"`
+	Pages      []Page       `toml:"pages" json:"pages"`
 }
 
 type ServerConfig struct {
-	Host            string `toml:"host" json:"host"`
-	HTTPSPort       int    `toml:"https_port" json:"https_port"`
-	HTTPHelperPort  int    `toml:"http_helper_port" json:"http_helper_port"`
-	TelemetryMs     int    `toml:"telemetry_ms" json:"telemetry_ms"`
-	AllowShellExec  bool   `toml:"allow_shell_exec" json:"allow_shell_exec"`
+	Host           string `toml:"host" json:"host"`
+	HTTPSPort      int    `toml:"https_port" json:"https_port"`
+	HTTPHelperPort int    `toml:"http_helper_port" json:"http_helper_port"`
+	TelemetryMs    int    `toml:"telemetry_ms" json:"telemetry_ms"`
+	AllowShellExec bool   `toml:"allow_shell_exec" json:"allow_shell_exec"`
 }
 
 type ThemeConfig struct {
-	// Mode: "auto" (follows Omarchy if present, otherwise fallback), "omarchy", or a preset slug.
 	Mode       string `toml:"mode" json:"mode"`
 	Fallback   string `toml:"fallback" json:"fallback"`
 	OLEDBlack  bool   `toml:"oled_black" json:"oled_black"`
@@ -38,26 +38,45 @@ type ThemeConfig struct {
 
 type WebcamConfig struct {
 	Enabled      bool   `toml:"enabled" json:"enabled"`
-	Mode         string `toml:"mode" json:"mode"`                   // "vdoninja" (4K via OBS) or "native" (v4l2loopback)
-	VDOStreamID  string `toml:"vdo_stream_id" json:"vdo_stream_id"` // persistent private VDO.Ninja stream ID
-	Device       string `toml:"device" json:"device"`               // e.g. "/dev/video10" or "auto"
+	Mode         string `toml:"mode" json:"mode"`
+	VDOStreamID  string `toml:"vdo_stream_id" json:"vdo_stream_id"`
+	Device       string `toml:"device" json:"device"`
 	Width        int    `toml:"width" json:"width"`
 	Height       int    `toml:"height" json:"height"`
 	FPS          int    `toml:"fps" json:"fps"`
-	PixelFormat  string `toml:"pixel_format" json:"pixel_format"` // yuyv422 or yuv420p
+	PixelFormat  string `toml:"pixel_format" json:"pixel_format"`
 	FFmpegBinary string `toml:"ffmpeg_binary" json:"ffmpeg_binary"`
 }
 
-func randomStreamID() string {
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	return "owd_" + hex.EncodeToString(b)
+// Dashboard defines a configurable zero-scroll landscape dashboard tab.
+type Dashboard struct {
+	ID      string   `toml:"id" json:"id"`
+	Title   string   `toml:"title" json:"title"`
+	Columns int      `toml:"columns" json:"columns"`
+	Rows    int      `toml:"rows,omitempty" json:"rows,omitempty"`
+	Widgets []Widget `toml:"widgets" json:"widgets"`
 }
 
+// Widget defines a single panel inside a Dashboard.
+// Supported types: "cpu", "ram", "net", "gpu", "procs", "media", "host", "obs_controls", "obs_scenes", "deck_quick".
+type Widget struct {
+	Type   string `toml:"type" json:"type"`
+	Title  string `toml:"title,omitempty" json:"title,omitempty"`
+	DeckID string `toml:"deck_id,omitempty" json:"deck_id,omitempty"` // used by "deck_quick"
+	X      int    `toml:"x,omitempty" json:"x,omitempty"`             // 1-based column start
+	Y      int    `toml:"y,omitempty" json:"y,omitempty"`             // 1-based row start
+	W      int    `toml:"w,omitempty" json:"w,omitempty"`             // column span
+	H      int    `toml:"h,omitempty" json:"h,omitempty"`             // row span
+	Span   int    `toml:"span,omitempty" json:"span,omitempty"`       // legacy alias for W
+	Rows   int    `toml:"rows,omitempty" json:"rows,omitempty"`       // legacy alias for H
+}
+
+// Page defines a configurable Deck tab of action buttons.
 type Page struct {
 	ID      string   `toml:"id" json:"id"`
 	Title   string   `toml:"title" json:"title"`
 	Columns int      `toml:"columns" json:"columns"`
+	Rows    int      `toml:"rows,omitempty" json:"rows,omitempty"`
 	Buttons []Button `toml:"buttons" json:"buttons"`
 }
 
@@ -66,9 +85,13 @@ type Button struct {
 	Label   string `toml:"label" json:"label"`
 	Sub     string `toml:"sub,omitempty" json:"sub,omitempty"`
 	Icon    string `toml:"icon,omitempty" json:"icon,omitempty"`
-	Color   string `toml:"color,omitempty" json:"color,omitempty"` // accent, red, green, yellow, blue, cyan, magenta, orange
-	Kind    string `toml:"kind" json:"kind"`                       // hyprctl, shell, audio, workspace, webcam_toggle
+	Color   string `toml:"color,omitempty" json:"color,omitempty"`
+	Kind    string `toml:"kind" json:"kind"` // hyprctl, shell, audio, media, workspace
 	Command string `toml:"command" json:"command"`
+	X       int    `toml:"x,omitempty" json:"x,omitempty"`
+	Y       int    `toml:"y,omitempty" json:"y,omitempty"`
+	W       int    `toml:"w,omitempty" json:"w,omitempty"`
+	H       int    `toml:"h,omitempty" json:"h,omitempty"`
 	Span    int    `toml:"span,omitempty" json:"span,omitempty"`
 }
 
@@ -77,6 +100,12 @@ type Store struct {
 	mu   sync.RWMutex
 	path string
 	cfg  Config
+}
+
+func randomStreamID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return "owd_" + hex.EncodeToString(b)
 }
 
 func DefaultDir() string {
@@ -120,52 +149,56 @@ func Default() Config {
 			PixelFormat:  "yuyv422",
 			FFmpegBinary: "ffmpeg",
 		},
+		Dashboards: []Dashboard{
+			{
+				ID:      "home",
+				Title:   "HOME",
+				Columns: 12,
+				Rows:    6,
+				Widgets: []Widget{
+					{Type: "cpu", X: 1, Y: 1, W: 3, H: 3},
+					{Type: "ram", X: 4, Y: 1, W: 3, H: 3},
+					{Type: "net", X: 1, Y: 4, W: 3, H: 3},
+					{Type: "media", X: 4, Y: 4, W: 3, H: 3},
+					{Type: "deck_quick", DeckID: "deck", X: 7, Y: 1, W: 6, H: 6},
+				},
+			},
+			{
+				ID:      "sys",
+				Title:   "SYS",
+				Columns: 3,
+				Widgets: []Widget{
+					{Type: "cpu"},
+					{Type: "ram"},
+					{Type: "net"},
+					{Type: "gpu"},
+					{Type: "procs"},
+					{Type: "host"},
+				},
+			},
+			{
+				ID:      "obs",
+				Title:   "OBS",
+				Columns: 2,
+				Widgets: []Widget{
+					{Type: "obs_controls"},
+					{Type: "obs_scenes"},
+				},
+			},
+		},
 		Pages: []Page{
 			{
-				ID:      "main",
+				ID:      "deck",
 				Title:   "DECK",
-				Columns: 4,
-				Buttons: []Button{
-					{ID: "term", Label: "TERMINAL", Sub: "Super+Return", Icon: "terminal", Color: "accent", Kind: "shell", Command: "xdg-terminal-exec || ghostty || alacritty || kitty"},
-					{ID: "browser", Label: "BROWSER", Sub: "Web", Icon: "globe", Color: "blue", Kind: "shell", Command: "xdg-open https:// || brave || chromium || firefox"},
-					{ID: "menu", Label: "OMARCHY MENU", Sub: "Super+Alt+Space", Icon: "search", Color: "cyan", Kind: "hyprctl", Command: `hl.dsp.global("omarchy:menu.root")`},
-					{ID: "lock", Label: "LOCK", Sub: "Omarchy", Icon: "lock", Color: "yellow", Kind: "shell", Command: "omarchy-system-lock || loginctl lock-session"},
-
-					{ID: "ws1", Label: "WS 01", Sub: "Workspace 1", Icon: "grid", Color: "blue", Kind: "workspace", Command: "1"},
-					{ID: "ws2", Label: "WS 02", Sub: "Workspace 2", Icon: "grid", Color: "cyan", Kind: "workspace", Command: "2"},
-					{ID: "ws3", Label: "WS 03", Sub: "Workspace 3", Icon: "grid", Color: "green", Kind: "workspace", Command: "3"},
-					{ID: "ws4", Label: "WS 04", Sub: "Workspace 4", Icon: "grid", Color: "magenta", Kind: "workspace", Command: "4"},
-
-					{ID: "shot", Label: "SCREENSHOT", Sub: "Region → Copy", Icon: "camera", Color: "orange", Kind: "shell", Command: "omarchy capture screenshot region copy"},
-					{ID: "mute-mic", Label: "MIC MUTE", Sub: "PipeWire", Icon: "mic", Color: "red", Kind: "audio", Command: "toggle-mic"},
-					{ID: "mute-out", Label: "MUTE OUT", Sub: "PipeWire", Icon: "volume", Color: "yellow", Kind: "audio", Command: "toggle-sink"},
-					{ID: "full", Label: "FULLSCREEN", Sub: "Hyprland", Icon: "maximize", Color: "accent", Kind: "hyprctl", Command: `hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })`},
-				},
-			},
-			{
-				ID:      "omarchy",
-				Title:   "OMARCHY",
 				Columns: 3,
 				Buttons: []Button{
-					{ID: "theme-pick", Label: "THEMES", Sub: "Switcher", Icon: "palette", Color: "magenta", Kind: "shell", Command: "omarchy theme switcher"},
-					{ID: "bg-next", Label: "NEXT WALL", Sub: "Wallpaper", Icon: "image", Color: "cyan", Kind: "shell", Command: "omarchy theme bg next"},
-					{ID: "nightlight", Label: "NIGHTLIGHT", Sub: "Toggle", Icon: "moon", Color: "orange", Kind: "shell", Command: "omarchy-toggle-nightlight"},
-					{ID: "idle", Label: "IDLE LOCK", Sub: "Toggle", Icon: "coffee", Color: "green", Kind: "shell", Command: "omarchy-toggle-idle"},
+					{ID: "lock", Label: "LOCK", Sub: "System", Icon: "lock", Color: "yellow", Kind: "shell", Command: "omarchy-system-lock || loginctl lock-session"},
+					{ID: "nightlight", Label: "NIGHTLIGHT", Sub: "Omarchy", Icon: "moon", Color: "orange", Kind: "shell", Command: "omarchy-toggle-nightlight"},
+					{ID: "idle", Label: "IDLE LOCK", Sub: "Omarchy", Icon: "coffee", Color: "green", Kind: "shell", Command: "omarchy-toggle-idle"},
+
 					{ID: "float", Label: "FLOAT WIN", Sub: "Hyprland", Icon: "layers", Color: "blue", Kind: "hyprctl", Command: `hl.dsp.window.float({ action = "toggle" })`},
-					{ID: "close", Label: "CLOSE WIN", Sub: "Hyprland", Icon: "x", Color: "red", Kind: "hyprctl", Command: `hl.dsp.window.close()`},
-				},
-			},
-			{
-				ID:      "media",
-				Title:   "MEDIA",
-				Columns: 3,
-				Buttons: []Button{
-					{ID: "m-prev", Label: "PREV", Sub: "Track", Icon: "volume", Color: "cyan", Kind: "media", Command: "prev"},
-					{ID: "m-play", Label: "PLAY/PAUSE", Sub: "MPRIS", Icon: "volume", Color: "accent", Kind: "media", Command: "play-pause"},
-					{ID: "m-next", Label: "NEXT", Sub: "Track", Icon: "volume", Color: "cyan", Kind: "media", Command: "next"},
-					{ID: "m-vdown", Label: "VOL -5%", Sub: "PipeWire", Icon: "volume", Color: "blue", Kind: "audio", Command: "vol-down"},
-					{ID: "m-mute", Label: "MUTE OUT", Sub: "PipeWire", Icon: "volume", Color: "yellow", Kind: "audio", Command: "toggle-sink"},
-					{ID: "m-vup", Label: "VOL +5%", Sub: "PipeWire", Icon: "volume", Color: "blue", Kind: "audio", Command: "vol-up"},
+					{ID: "full", Label: "FULLSCREEN", Sub: "Hyprland", Icon: "maximize", Color: "accent", Kind: "hyprctl", Command: `hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })`},
+					{ID: "close", Label: "CLOSE WIN", Sub: "Hyprland", Icon: "x", Color: "red", Kind: "hyprctl", Command: "hl.dsp.window.close()"},
 				},
 			},
 		},
@@ -207,11 +240,13 @@ func (s *Store) Reload() error {
 		return fmt.Errorf("read config %s: %w", s.path, err)
 	}
 	cfg := Default()
-	// Clear default pages if user defines pages in TOML
 	var raw map[string]any
 	if _, err := toml.Decode(string(data), &raw); err == nil {
 		if _, hasPages := raw["pages"]; hasPages {
 			cfg.Pages = nil
+		}
+		if _, hasDash := raw["dashboards"]; hasDash {
+			cfg.Dashboards = nil
 		}
 	}
 	if _, err := toml.Decode(string(data), &cfg); err != nil {
@@ -230,7 +265,7 @@ func (s *Store) Reload() error {
 		cfg.Webcam.PixelFormat = "yuyv422"
 	}
 	if cfg.Webcam.Mode == "" {
-		cfg.Webcam.Mode = "vdoninja"
+		cfg.Webcam.Mode = "native"
 	}
 	if cfg.Webcam.VDOStreamID == "" {
 		cfg.Webcam.VDOStreamID = randomStreamID()

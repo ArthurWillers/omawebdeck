@@ -209,7 +209,29 @@ func (s *Server) appMux() http.Handler {
 
 	fileServer := http.FileServer(http.FS(staticFS))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
+			data, err := web.Assets.ReadFile("index.html")
+			if err == nil {
+				html := string(data)
+				if hp := s.cfgStore.Get().Server.HTTPHelperPort; hp > 0 && r.Host != "" {
+					hostOnly := r.Host
+					if idx := strings.LastIndex(hostOnly, ":"); idx > 0 {
+						hostOnly = hostOnly[:idx]
+					}
+					httpIcon := fmt.Sprintf("http://%s:%d/apple-touch-icon.png?v=4", hostOnly, hp)
+					html = strings.ReplaceAll(html, `href="/apple-touch-icon.png?v=4"`, `href="`+httpIcon+`"`)
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+				_, _ = w.Write([]byte(html))
+				return
+			}
+		}
+		if strings.HasSuffix(r.URL.Path, ".png") || strings.HasSuffix(r.URL.Path, ".svg") || strings.HasSuffix(r.URL.Path, ".mp4") {
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+		} else {
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		}
 		fileServer.ServeHTTP(w, r)
 	}))
 	return mux
@@ -271,6 +293,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		"config_path":      s.cfgStore.Path(),
 		"omarchy_detected": s.themes.OmarchyDetected(),
 		"theme":            s.themes.Current(),
+		"desktop_theme":    s.themes.DesktopPalette(),
 		"presets":          theme.PresetNames(),
 		"webcam":           s.webcam.Status(),
 	})
@@ -372,6 +395,15 @@ func (s *Server) handleOBSStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePhoneBattery(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
+		if pctStr := r.URL.Query().Get("pct"); pctStr != "" {
+			var pct int
+			if _, err := fmt.Sscanf(pctStr, "%d", &pct); err == nil {
+				chg := strings.EqualFold(r.URL.Query().Get("charging"), "1") ||
+					strings.EqualFold(r.URL.Query().Get("charging"), "true")
+				system.SetPhoneBattery(pct, chg, "shortcut")
+				s.Broadcast("phone_battery", system.ReadPhoneBattery())
+			}
+		}
 		writeJSON(w, system.ReadPhoneBattery())
 		return
 	}
@@ -481,7 +513,7 @@ func (s *Server) handleWSCommand(client *wsClient, cmd wsCommand) {
 		}()
 
 	case "workspace":
-		if err := system.SwitchWorkspace(cmd.Value); err != nil {
+		if err := system.FocusGlobalWorkspace(cmd.Value, cmd.Arg); err != nil {
 			s.sendTo(client, "toast", map[string]any{"ok": false, "message": err.Error()})
 			return
 		}
@@ -578,6 +610,7 @@ func (s *Server) telemetryLoop(ctx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
+	var lastOBS string
 	for {
 		select {
 		case <-ctx.Done():
@@ -586,8 +619,24 @@ func (s *Server) telemetryLoop(ctx context.Context) {
 			if s.clientCount() == 0 {
 				continue
 			}
-			s.Broadcast("telemetry", s.collector.Collect())
-			s.Broadcast("obs", s.obs.Status())
+			var (
+				tel any
+				obs any
+				wg  sync.WaitGroup
+			)
+			wg.Add(2)
+			go func() { defer wg.Done(); tel = s.collector.Collect() }()
+			go func() { defer wg.Done(); obs = s.obs.Status() }()
+			wg.Wait()
+
+			s.Broadcast("telemetry", tel)
+			if rawOBS, err := json.Marshal(obs); err == nil {
+				sig := string(rawOBS)
+				if sig != lastOBS {
+					lastOBS = sig
+					s.Broadcast("obs", obs)
+				}
+			}
 		}
 	}
 }

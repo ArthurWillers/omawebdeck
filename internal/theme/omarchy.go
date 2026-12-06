@@ -68,6 +68,15 @@ func (m *Manager) OmarchyDetected() bool {
 	return m.omarchyFound
 }
 
+// DesktopPalette returns Omarchy's active desktop theme (without phone OLED overrides).
+func (m *Manager) DesktopPalette() Palette {
+	if pal, ok := loadOmarchyPalette(); ok {
+		pal.FontFamily = m.Current().FontFamily
+		return pal
+	}
+	return m.Current()
+}
+
 // Watch polls Omarchy's theme.generation / colors.toml every second and emits updates on change.
 func (m *Manager) Watch(ctx context.Context) {
 	ticker := time.NewTicker(1 * time.Second)

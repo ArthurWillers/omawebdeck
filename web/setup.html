@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <title>OmaWebDeck — Layout Editor &amp; Setup</title>
+  <title>OmaWebDeck — Studio &amp; Setup</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body class="setup-body">
@@ -12,21 +12,120 @@
     <header class="waybar">
       <div class="bar-left">
         <span class="brand">OMAWEBDECK // STUDIO</span>
-        <span id="setup-theme-badge" class="chip">THEME: --</span>
-        <span id="setup-omarchy-badge" class="chip">OMARCHY: --</span>
+        <span id="setup-theme-badge" class="chip">PHONE: --</span>
+        <span id="setup-omarchy-badge" class="chip">PC: --</span>
       </div>
       <div class="bar-right">
-        <button id="btn-tab-layout" class="chip chip-accent">LAYOUT EDITOR</button>
+        <button id="btn-tab-dash" class="chip chip-accent">DASHBOARDS</button>
+        <button id="btn-tab-layout" class="chip">DECKS</button>
+        <button id="btn-tab-theme" class="chip">THEMES</button>
         <button id="btn-tab-pair" class="chip">PAIR &amp; QR</button>
         <button id="btn-tab-json" class="chip">RAW JSON</button>
         <a class="chip" href="/">OPEN DECK</a>
       </div>
     </header>
 
-    <!-- TAB 1: VISUAL LAYOUT EDITOR (PhoneBox #pages inspired, Hyprland styling) -->
-    <section id="tab-layout" class="setup-tab active">
+    <!-- TAB 1: DASHBOARDS EDITOR (Drag & Drop) -->
+    <section id="tab-dash" class="setup-tab active">
       <div class="editor-shell">
-        <!-- Left: Pages & Quick Templates -->
+        <aside class="panel editor-sidebar">
+          <div class="panel-head">
+            <span class="ctrl-label">DASHBOARDS</span>
+            <button id="btn-add-dash" class="chip-btn chip-accent">+ DASH</button>
+          </div>
+          <div id="ed-dashes" class="ed-page-list"></div>
+
+          <div class="ctrl-label" style="margin-top:8px;">WIDGET CATALOG</div>
+          <div id="ed-widget-catalog" class="ed-catalog"></div>
+        </aside>
+
+        <div class="panel editor-canvas">
+          <div class="panel-head">
+            <div class="ctrl-row" style="align-items:center; flex:1;">
+              <input id="ed-dash-title" class="ctrl-select" placeholder="Dashboard Title">
+              <select id="ed-dash-cols" class="ctrl-select" style="max-width:96px;">
+                <option value="2">2 cols</option>
+                <option value="3">3 cols</option>
+                <option value="4">4 cols</option>
+                <option value="6">6 cols</option>
+                <option value="8">8 cols</option>
+                <option value="12">12 cols</option>
+                <option value="16">16 cols</option>
+              </select>
+              <select id="ed-dash-rows" class="ctrl-select" style="max-width:96px;">
+                <option value="2">2 rows</option>
+                <option value="3">3 rows</option>
+                <option value="4">4 rows</option>
+                <option value="6">6 rows</option>
+                <option value="8">8 rows</option>
+              </select>
+            </div>
+            <div class="panel-actions">
+              <button id="btn-dash-freeform" class="chip-btn" title="Switch to 12x6 freeform grid">12×6 FREEFORM</button>
+              <button id="btn-del-dash" class="chip-btn">DEL</button>
+              <button id="btn-save-dash" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
+            </div>
+          </div>
+
+          <div class="phone-frame">
+            <div class="phone-bar">
+              <span>DRAG CARD TO MOVE · DRAG ◢ CORNER TO RESIZE</span>
+              <span id="ed-dash-meta">--</span>
+            </div>
+            <div id="ed-dash-grid" class="freeform-canvas"></div>
+          </div>
+          <div id="ed-dash-status" class="muted-text">Click 12×6 FREEFORM for fine-grained positioning &amp; resizing anywhere on screen.</div>
+        </div>
+
+        <aside class="panel editor-inspector">
+          <div class="ctrl-label">WIDGET INSPECTOR</div>
+          <div id="ed-w-no-sel" class="muted-text">Select a widget to edit position, size, or title.</div>
+          <div id="ed-w-form" class="inspector-form" hidden>
+            <div class="ctrl-group">
+              <label class="ctrl-label">WIDGET TYPE</label>
+              <input id="ins-w-type" class="ctrl-select" readonly>
+            </div>
+            <div class="ctrl-group">
+              <label class="ctrl-label">CUSTOM TITLE (OPTIONAL)</label>
+              <input id="ins-w-title" class="ctrl-select">
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <label class="ctrl-label">X (COL)</label>
+                <input id="ins-w-x" type="number" min="0" max="16" class="ctrl-select">
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">Y (ROW)</label>
+                <input id="ins-w-y" type="number" min="0" max="12" class="ctrl-select">
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <label class="ctrl-label">W (WIDTH)</label>
+                <input id="ins-w-w" type="number" min="1" max="16" class="ctrl-select">
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">H (HEIGHT)</label>
+                <input id="ins-w-h" type="number" min="1" max="12" class="ctrl-select">
+              </div>
+            </div>
+            <div class="ctrl-group" id="ins-w-deck-wrap" hidden>
+              <label class="ctrl-label">EMBEDDED DECK</label>
+              <select id="ins-w-deck" class="ctrl-select"></select>
+            </div>
+            <div class="ctrl-row">
+              <button id="btn-w-left" class="chip-btn">← MOVE</button>
+              <button id="btn-w-right" class="chip-btn">MOVE →</button>
+            </div>
+            <button id="btn-w-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE WIDGET</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: DECKS EDITOR (Drag & Drop) -->
+    <section id="tab-layout" class="setup-tab">
+      <div class="editor-shell">
         <aside class="panel editor-sidebar">
           <div class="panel-head">
             <span class="ctrl-label">DECK PAGES</span>
@@ -34,40 +133,47 @@
           </div>
           <div id="ed-pages" class="ed-page-list"></div>
 
-          <div class="ctrl-label" style="margin-top:8px;">OMARCHY / HYPRLAND CATALOG</div>
+          <div class="ctrl-label" style="margin-top:8px;">ACTION CATALOG</div>
           <div id="ed-catalog" class="ed-catalog"></div>
         </aside>
 
-        <!-- Center: Visual Phone Preview Grid -->
         <div class="panel editor-canvas">
           <div class="panel-head">
             <div class="ctrl-row" style="align-items:center; flex:1;">
               <input id="ed-page-title" class="ctrl-select" placeholder="Page Title">
-              <select id="ed-page-cols" class="ctrl-select" style="max-width:120px;">
+              <select id="ed-page-cols" class="ctrl-select" style="max-width:96px;">
                 <option value="2">2 cols</option>
                 <option value="3">3 cols</option>
-                <option value="4" selected>4 cols</option>
+                <option value="4">4 cols</option>
                 <option value="6">6 cols</option>
+                <option value="8">8 cols</option>
+                <option value="12">12 cols</option>
+              </select>
+              <select id="ed-page-rows" class="ctrl-select" style="max-width:96px;">
+                <option value="2">2 rows</option>
+                <option value="3">3 rows</option>
+                <option value="4">4 rows</option>
+                <option value="6">6 rows</option>
               </select>
             </div>
             <div class="panel-actions">
+              <button id="btn-page-freeform" class="chip-btn" title="Switch to 12x4 freeform grid">12×4 FREEFORM</button>
               <button id="btn-add-tile" class="chip-btn">+ TILE</button>
-              <button id="btn-del-page" class="chip-btn">DEL PAGE</button>
+              <button id="btn-del-page" class="chip-btn">DEL</button>
               <button id="btn-save-visual" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
             </div>
           </div>
 
           <div class="phone-frame">
             <div class="phone-bar">
-              <span>OMAWEBDECK PREVIEW</span>
+              <span>DRAG TILE TO MOVE · DRAG ◢ CORNER TO RESIZE</span>
               <span id="ed-page-meta">--</span>
             </div>
-            <div id="ed-grid" class="deck-grid ed-grid"></div>
+            <div id="ed-grid" class="freeform-canvas"></div>
           </div>
-          <div id="ed-status" class="muted-text">Click any tile to edit, reorder, or add from the Omarchy catalog.</div>
+          <div id="ed-status" class="muted-text">Drag tiles anywhere or resize with the bottom-right handle.</div>
         </div>
 
-        <!-- Right: Tile Inspector -->
         <aside class="panel editor-inspector">
           <div class="ctrl-label">TILE INSPECTOR</div>
           <div id="ed-no-sel" class="muted-text">Select a tile in the preview grid to edit its properties.</div>
@@ -84,21 +190,21 @@
               <div class="ctrl-group">
                 <label class="ctrl-label">ICON</label>
                 <select id="ins-icon" class="ctrl-select">
-                  <option value="terminal">terminal (&gt;_)</option>
-                  <option value="globe">globe (◎)</option>
-                  <option value="search">search (⌕)</option>
-                  <option value="lock">lock (⊘)</option>
-                  <option value="grid">grid (⊞)</option>
-                  <option value="camera">camera (◉)</option>
-                  <option value="mic">mic (●)</option>
-                  <option value="volume">volume (♫)</option>
-                  <option value="maximize">maximize (⤢)</option>
-                  <option value="palette">palette (◈)</option>
-                  <option value="image">image (▣)</option>
-                  <option value="moon">moon (◐)</option>
-                  <option value="coffee">coffee (♨)</option>
-                  <option value="layers">layers (❐)</option>
-                  <option value="x">close (✕)</option>
+                  <option value="terminal">terminal</option>
+                  <option value="globe">globe</option>
+                  <option value="search">search</option>
+                  <option value="lock">lock</option>
+                  <option value="grid">grid</option>
+                  <option value="camera">camera</option>
+                  <option value="mic">mic</option>
+                  <option value="volume">volume</option>
+                  <option value="maximize">maximize</option>
+                  <option value="palette">palette</option>
+                  <option value="image">image</option>
+                  <option value="moon">moon</option>
+                  <option value="coffee">coffee</option>
+                  <option value="layers">layers</option>
+                  <option value="x">close</option>
                 </select>
               </div>
               <div class="ctrl-group">
@@ -117,23 +223,31 @@
             </div>
             <div class="ctrl-row">
               <div class="ctrl-group">
-                <label class="ctrl-label">ACTION KIND</label>
-                <select id="ins-kind" class="ctrl-select">
-                  <option value="shell">shell</option>
-                  <option value="hyprctl">hyprctl</option>
-                  <option value="workspace">workspace</option>
-                  <option value="audio">audio</option>
-                  <option value="media">media</option>
-                </select>
+                <label class="ctrl-label">X (COL)</label>
+                <input id="ins-x" type="number" min="0" max="12" class="ctrl-select">
               </div>
               <div class="ctrl-group">
-                <label class="ctrl-label">COL SPAN</label>
-                <select id="ins-span" class="ctrl-select">
-                  <option value="1">1</option>
-                  <option value="2">2</option>
-                  <option value="3">3</option>
-                </select>
+                <label class="ctrl-label">Y (ROW)</label>
+                <input id="ins-y" type="number" min="0" max="8" class="ctrl-select">
               </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">W</label>
+                <input id="ins-w" type="number" min="1" max="12" class="ctrl-select">
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">H</label>
+                <input id="ins-h" type="number" min="1" max="8" class="ctrl-select">
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <label class="ctrl-label">ACTION KIND</label>
+              <select id="ins-kind" class="ctrl-select">
+                <option value="shell">shell</option>
+                <option value="hyprctl">hyprctl</option>
+                <option value="workspace">workspace</option>
+                <option value="audio">audio</option>
+                <option value="media">media</option>
+              </select>
             </div>
             <div class="ctrl-group">
               <label class="ctrl-label">COMMAND</label>
@@ -149,7 +263,21 @@
       </div>
     </section>
 
-    <!-- TAB 2: PAIR & QR -->
+    <!-- TAB 3: PHONE THEME (Desktop stays on Omarchy theme) -->
+    <section id="tab-theme" class="setup-tab">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <div class="ctrl-label">iPHONE / MOBILE THEME &amp; OLED SETTINGS</div>
+            <div class="muted-text" id="setup-theme-desc">Applies live to connected phones only (this desktop studio always follows your Omarchy theme).</div>
+          </div>
+          <button id="btn-setup-oled" class="chip-btn">OLED BLACK: OFF</button>
+        </div>
+        <div id="setup-theme-grid" class="theme-grid"></div>
+      </section>
+    </section>
+
+    <!-- TAB 4: PAIR & QR -->
     <section id="tab-pair" class="setup-tab">
       <div class="setup-grid">
         <section class="panel">
@@ -181,7 +309,7 @@
           <div class="panel-head">
             <div>
               <div class="ctrl-label">3. LOCAL P2P 4K WEBCAM RECEIVER (OBS BROWSER SOURCE)</div>
-              <div class="muted-text">100% local LAN WebRTC (Safari ↔ OBS Chromium, ~40ms lip-sync latency, zero internet). Paste into OBS → Sources → Browser (1920×1080 or 3840×2160) → Start Virtual Camera.</div>
+              <div class="muted-text">100% local LAN WebRTC (Safari ↔ OBS Chromium, ~40ms lip-sync latency, zero internet).</div>
             </div>
             <div class="panel-actions">
               <a id="btn-test-rx" class="chip-btn" href="/cam-receiver" target="_blank" rel="noopener">TEST IN BROWSER</a>
@@ -190,10 +318,16 @@
           </div>
           <code id="url-obs" style="display:block;padding:8px;word-break:break-all;">--</code>
         </section>
+
+        <section class="panel" style="grid-column:1 / -1;">
+          <div class="ctrl-label">4. iPHONE BATTERY IN WAYBAR (USB OR Wi-Fi SHORTCUT)</div>
+          <p class="muted-text">iOS Safari blocks browser battery APIs. Plugging the iPhone into USB reads battery automatically via <code>ideviceinfo</code>. Over Wi-Fi, create an iOS <b>Shortcuts Automation</b> (When Battery Level Changes / Charger Connects → Get Contents of URL):</p>
+          <code id="url-battery" style="display:block;padding:8px;word-break:break-all;">--</code>
+        </section>
       </div>
     </section>
 
-    <!-- TAB 3: RAW JSON -->
+    <!-- TAB 5: RAW JSON -->
     <section id="tab-json" class="setup-tab">
       <section class="panel">
         <div class="panel-head">

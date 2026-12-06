@@ -56,12 +56,13 @@ type Telemetry struct {
 	Hyprland      HyprlandState `json:"hyprland"`
 	Audio         AudioState    `json:"audio"`
 	Media         MediaState    `json:"media"`
-	Herdr         HerdrState    `json:"herdr"`
 	PhoneBattery  PhoneBattery  `json:"phone_battery"`
 }
 
 type Collector struct {
 	mu         sync.Mutex
+	hostname   string
+	kernel     string
 	prevTotal  uint64
 	prevIdle   uint64
 	hasPrevCPU bool
@@ -73,23 +74,44 @@ type Collector struct {
 }
 
 func NewCollector() *Collector {
-	c := &Collector{}
+	host, _ := os.Hostname()
+	c := &Collector{
+		hostname: host,
+		kernel:   readKernel(),
+	}
 	c.readCPU()
 	c.readNetKBps()
 	return c
 }
 
 func (c *Collector) Collect() Telemetry {
-	host, _ := os.Hostname()
 	usedMB, totalMB, ramPct := readMemory()
 	diskUsed, diskTot, diskPct := readDisk("/")
 	rxKBps, txKBps := c.readNetKBps()
 	batPct, batStatus := readBattery()
 
+	var (
+		gpu   GPUState
+		procs []ProcessInfo
+		hypr  HyprlandState
+		audio AudioState
+		media MediaState
+		phone PhoneBattery
+		wg    sync.WaitGroup
+	)
+	wg.Add(6)
+	go func() { defer wg.Done(); gpu = readGPU() }()
+	go func() { defer wg.Done(); procs = readTopProcs(5) }()
+	go func() { defer wg.Done(); hypr = ReadHyprlandState() }()
+	go func() { defer wg.Done(); audio = ReadAudioState() }()
+	go func() { defer wg.Done(); media = ReadMediaState() }()
+	go func() { defer wg.Done(); phone = ReadPhoneBattery() }()
+	wg.Wait()
+
 	return Telemetry{
 		OS:            runtime.GOOS,
-		Hostname:      host,
-		Kernel:        readKernel(),
+		Hostname:      c.hostname,
+		Kernel:        c.kernel,
 		Uptime:        readUptime(),
 		LoadAvg:       readLoadAvg(),
 		CPUPercent:    c.readCPU(),
@@ -104,13 +126,12 @@ func (c *Collector) Collect() Telemetry {
 		TempC:         readTempC(),
 		BatteryPct:    batPct,
 		BatteryStatus: batStatus,
-		GPU:           readGPU(),
-		TopProcs:      readTopProcs(5),
-		Hyprland:      ReadHyprlandState(),
-		Audio:         ReadAudioState(),
-		Media:         ReadMediaState(),
-		Herdr:         ReadHerdrState(),
-		PhoneBattery:  ReadPhoneBattery(),
+		GPU:           gpu,
+		TopProcs:      procs,
+		Hyprland:      hypr,
+		Audio:         audio,
+		Media:         media,
+		PhoneBattery:  phone,
 	}
 }
 
@@ -368,19 +389,37 @@ func readUptime() string {
 	return fmt.Sprintf("%dh %dm", hours, mins)
 }
 
+var (
+	gpuInitOnce   sync.Once
+	nvidiaSmiPath string
+	nvidiaPMPaths []string
+)
+
+func initGPUProbe() {
+	gpuInitOnce.Do(func() {
+		nvidiaSmiPath, _ = exec.LookPath("nvidia-smi")
+		if nvidiaSmiPath == "" {
+			return
+		}
+		devs, _ := filepath.Glob("/sys/bus/pci/devices/*/vendor")
+		for _, vPath := range devs {
+			vendor, err := os.ReadFile(vPath)
+			if err != nil || strings.TrimSpace(string(vendor)) != "0x10de" {
+				continue
+			}
+			nvidiaPMPaths = append(nvidiaPMPaths, filepath.Join(filepath.Dir(vPath), "power", "runtime_status"))
+		}
+	})
+}
+
 func readGPU() GPUState {
-	if _, err := exec.LookPath("nvidia-smi"); err != nil {
+	initGPUProbe()
+	if nvidiaSmiPath == "" {
 		return GPUState{}
 	}
 	// Never wake a suspended hybrid laptop dGPU (D3cold) just to poll metrics.
-	devs, _ := filepath.Glob("/sys/bus/pci/devices/*/vendor")
-	for _, vPath := range devs {
-		vendor, err := os.ReadFile(vPath)
-		if err != nil || strings.TrimSpace(string(vendor)) != "0x10de" {
-			continue
-		}
-		dir := filepath.Dir(vPath)
-		st, err := os.ReadFile(filepath.Join(dir, "power", "runtime_status"))
+	for _, pmPath := range nvidiaPMPaths {
+		st, err := os.ReadFile(pmPath)
 		if err == nil && strings.TrimSpace(string(st)) == "suspended" {
 			return GPUState{Available: true, Name: "NVIDIA dGPU", Sleeping: true}
 		}
@@ -388,7 +427,7 @@ func readGPU() GPUState {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "nvidia-smi",
+	out, err := exec.CommandContext(ctx, nvidiaSmiPath,
 		"--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
 		"--format=csv,noheader,nounits").Output()
 	if err != nil {

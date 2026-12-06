@@ -9,7 +9,8 @@
   <meta name="theme-color" content="#111116" id="meta-theme-color">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon.png?v=4">
   <title>OmaWebDeck</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -18,8 +19,6 @@
     <!-- Top Waybar-inspired status bar -->
     <header class="waybar">
       <div class="bar-left">
-        <span class="brand">OMAWEBDECK</span>
-        <div id="ws-strip" class="ws-strip"></div>
         <span id="active-win" class="active-win"></span>
       </div>
       <div class="bar-right">
@@ -27,7 +26,7 @@
         <span class="metric" id="m-ram">RAM --%</span>
         <span class="metric" id="m-temp">--°C</span>
         <span class="metric" id="m-bat" hidden>BAT --%</span>
-        <span class="metric" id="m-phone-bat" hidden>PHN --%</span>
+        <span class="metric" id="m-phone-bat" hidden>PHONE --%</span>
         <span class="cam-pill" id="cam-pill">CAM OFF</span>
         <span class="clock" id="clock">00:00</span>
       </div>
@@ -39,152 +38,18 @@
       <a class="chip chip-accent" href="/ca-setup">ENABLE HTTPS</a>
     </div>
 
-    <!-- Main Tiled Content (100% viewport fit, no scrolling in landscape) -->
+    <!-- Main Tiled Content (100% viewport fit, zero scroll in landscape) -->
     <main class="main-area">
-      <!-- VIEW 1: HOME (Combined Dashboard + Quick Deck + Vertical Volume) -->
-      <section id="view-home" class="view active">
-        <div class="home-layout">
-          <div class="home-left">
-            <div class="widget w-cpu">
-              <div class="w-head">
-                <span class="w-title">CPU</span>
-                <span class="w-val" id="hm-cpu">--%</span>
-              </div>
-              <svg class="spark" id="spark-hm-cpu" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
-              <div class="w-foot">
-                <span id="hm-temp">--°C</span>
-                <span id="hm-gpu">GPU --</span>
-              </div>
-            </div>
-
-            <div class="widget w-ram">
-              <div class="w-head">
-                <span class="w-title">RAM &amp; DISK</span>
-                <span class="w-val" id="hm-ram">--%</span>
-              </div>
-              <svg class="spark" id="spark-hm-ram" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
-              <div class="w-foot">
-                <span id="hm-ram-mb">-- GB</span>
-                <span id="hm-disk">DSK --%</span>
-              </div>
-            </div>
-
-            <div class="widget w-net">
-              <div class="w-head">
-                <span class="w-title">NETWORK</span>
-                <span class="w-val" id="hm-net">↓0 ↑0</span>
-              </div>
-              <svg class="spark" id="spark-hm-net" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
-              <div class="w-foot">
-                <span id="hm-obs">OBS OFF</span>
-                <span id="hm-uptime">UP --</span>
-              </div>
-            </div>
-
-            <div class="widget w-media">
-              <div class="w-head">
-                <span class="w-title">NOW PLAYING</span>
-                <span class="w-sub" id="hm-media-player">MPRIS</span>
-              </div>
-              <div class="media-meta">
-                <div class="media-title" id="hm-media-title">Nothing playing</div>
-                <div class="media-artist" id="hm-media-artist">--</div>
-              </div>
-              <div class="ctrl-row">
-                <button id="btn-hm-prev" class="chip-btn">⏮</button>
-                <button id="btn-hm-play" class="chip-btn chip-accent">⏯</button>
-                <button id="btn-hm-next" class="chip-btn">⏭</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="home-right">
-            <div id="home-deck-grid" class="deck-grid home-deck-grid"></div>
-            <aside class="audio-vertical" id="audio-bar-home">
-              <button class="chip" id="btn-mute-sink-hm" title="Toggle Output Mute">VOL<br><span id="vol-val-hm">--%</span></button>
-              <div class="vol-fader" id="vol-slider-hm" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-                <div class="vol-fill" id="vol-fill-hm"></div>
-                <div class="vol-thumb" id="vol-thumb-hm"></div>
-              </div>
-              <button class="chip" id="btn-mute-mic-hm" title="Toggle Mic Mute">MIC</button>
-            </aside>
-          </div>
+      <!-- VIEW 1: CONFIGURABLE DASHBOARDS (HOME / SYS / OBS / Custom...) -->
+      <section id="view-dash" class="view active">
+        <div class="subbar">
+          <div id="dash-tabs" class="page-tabs"></div>
+          <span class="active-win" id="dash-meta"></span>
         </div>
+        <div id="dash-grid" class="dash-dynamic-grid"></div>
       </section>
 
-      <!-- VIEW 2: SYS (Full Hardware & System Monitor, 3x2 zero-scroll grid) -->
-      <section id="view-sys" class="view">
-        <div class="dash-grid">
-          <div class="widget w-cpu">
-            <div class="w-head">
-              <span class="w-title">CPU LOAD</span>
-              <span class="w-val" id="ov-cpu">--%</span>
-            </div>
-            <svg class="spark" id="spark-cpu" viewBox="0 0 200 44" preserveAspectRatio="none"></svg>
-            <div class="w-foot">
-              <span id="ov-temp">TEMP --°C</span>
-              <span id="ov-load">LOAD --</span>
-            </div>
-          </div>
-
-          <div class="widget w-ram">
-            <div class="w-head">
-              <span class="w-title">MEMORY &amp; DISK</span>
-              <span class="w-val" id="ov-ram">--%</span>
-            </div>
-            <svg class="spark" id="spark-ram" viewBox="0 0 200 44" preserveAspectRatio="none"></svg>
-            <div class="w-foot">
-              <span id="ov-ram-mb">-- / -- GB</span>
-              <span id="ov-disk">DISK --%</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill" id="ov-disk-bar"></div></div>
-          </div>
-
-          <div class="widget w-net">
-            <div class="w-head">
-              <span class="w-title">NETWORK</span>
-              <span class="w-val" id="ov-net">↓0 ↑0</span>
-            </div>
-            <svg class="spark" id="spark-net" viewBox="0 0 200 44" preserveAspectRatio="none"></svg>
-            <div class="w-foot">
-              <span id="ov-host">HOST --</span>
-              <span id="ov-uptime">UP --</span>
-            </div>
-          </div>
-
-          <div class="widget w-gpu">
-            <div class="w-head">
-              <span class="w-title">GPU &amp; POWER</span>
-              <span class="w-val" id="ov-gpu-val">--</span>
-            </div>
-            <div class="kv-list">
-              <div class="kv"><span>GPU</span><b id="ov-gpu-name">Checking...</b></div>
-              <div class="kv"><span>VRAM</span><b id="ov-gpu-vram">--</b></div>
-              <div class="kv"><span>BATTERY</span><b id="ov-bat">--</b></div>
-              <div class="kv"><span>KERNEL</span><b id="ov-kernel">--</b></div>
-            </div>
-          </div>
-
-          <div class="widget w-procs">
-            <div class="w-head">
-              <span class="w-title">TOP PROCESSES</span>
-              <span class="w-sub">CPU / MEM</span>
-            </div>
-            <div class="proc-list" id="ov-procs"></div>
-          </div>
-
-          <div class="widget w-herdr" id="w-herdr">
-            <div class="w-head">
-              <span class="w-title">AGENTS &amp; TO-DOS</span>
-              <span class="w-sub" id="ov-herdr-proj">--</span>
-            </div>
-            <div class="agent-pills" id="ov-agents"></div>
-            <div class="proc-list" id="ov-todos"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW 3: DECK (Full Shortcut Pages + Vertical Volume) -->
+      <!-- VIEW 2: CONFIGURABLE DECKS + VERTICAL VOLUME -->
       <section id="view-deck" class="view">
         <div class="subbar">
           <div id="page-tabs" class="page-tabs"></div>
@@ -202,59 +67,11 @@
         </div>
       </section>
 
-      <!-- VIEW 4: OBS STUDIO DASHBOARD (Landscape 2-column, zero-scroll) -->
-      <section id="view-obs" class="view">
-        <div class="obs-layout">
-          <div class="obs-left">
-            <div class="obs-bar">
-              <div class="obs-status-group">
-                <span class="ctrl-label">OBS</span>
-                <span id="obs-conn-badge" class="chip">OFFLINE</span>
-                <span id="obs-fps-badge" class="metric">-- FPS</span>
-                <span id="obs-cpu-badge" class="metric">CPU --%</span>
-              </div>
-              <button id="btn-obs-launch" class="chip-btn chip-accent">START OBS</button>
-            </div>
-
-            <div class="obs-actions">
-              <button id="btn-obs-vcam" class="tile obs-tile">
-                <span class="tile-label">VIRTUAL CAM</span>
-                <span class="tile-sub" id="obs-vcam-sub">OFF</span>
-              </button>
-              <button id="btn-obs-rec" class="tile obs-tile">
-                <span class="tile-label">RECORD</span>
-                <span class="tile-sub" id="obs-rec-sub">IDLE</span>
-              </button>
-              <button id="btn-obs-pause" class="tile obs-tile">
-                <span class="tile-label">PAUSE REC</span>
-                <span class="tile-sub" id="obs-pause-sub">--</span>
-              </button>
-              <button id="btn-obs-stream" class="tile obs-tile">
-                <span class="tile-label">STREAM</span>
-                <span class="tile-sub" id="obs-stream-sub">OFFLINE</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="obs-right">
-            <div class="widget obs-scenes-card">
-              <div class="w-head">
-                <span class="w-title">SCENES</span>
-                <span class="w-sub" id="obs-scene-current">--</span>
-              </div>
-              <div id="obs-scenes" class="obs-scenes"></div>
-            </div>
-            <div class="cam-diag" id="obs-diag">Start OBS (Tray) to connect via obs-websocket.</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- VIEW 5: WEBCAM (Local P2P WebRTC -> OBS / Browser) -->
+      <!-- VIEW 3: WEBCAM (Local P2P WebRTC -> OBS / Browser) -->
       <section id="view-cam" class="view">
         <div class="cam-layout">
           <div class="cam-stage" id="cam-stage">
             <video id="cam-preview" autoplay playsinline muted></video>
-            <iframe id="vdo-frame" class="vdo-frame" allow="camera; microphone; autoplay; fullscreen" hidden></iframe>
             <div id="cam-oled-cover" class="oled-cover" hidden>
               <div class="oled-dot"></div>
               <span>STREAMING · OLED SLEEP</span>
@@ -311,54 +128,68 @@
         </div>
       </section>
 
-      <!-- VIEW 6: CLOCK / STANDBY -->
+      <!-- VIEW 4: CLOCK / DESK STANDBY -->
       <section id="view-clock" class="view">
-        <div class="standby-panel">
-          <div class="standby-date" id="standby-date">---</div>
-          <div class="standby-time" id="standby-time">00:00</div>
-          <div class="standby-strip">
-            <span id="st-ws">WS --</span>
-            <span id="st-cpu">CPU --%</span>
-            <span id="st-ram">RAM --%</span>
-            <span id="st-temp">--°C</span>
-            <span id="st-obs">OBS OFF</span>
+        <div class="standby-grid">
+          <div class="standby-hero">
+            <div class="standby-date" id="standby-date">---</div>
+            <div class="standby-clock-row">
+              <span class="standby-time" id="standby-time">00:00</span>
+              <span class="standby-secs" id="standby-secs">00</span>
+            </div>
+            <div class="standby-media">
+              <div class="standby-media-info">
+                <span class="w-title" data-bind="media-player">MPRIS</span>
+                <span class="media-title" data-bind="media-title">Nothing playing</span>
+                <span class="media-artist" data-bind="media-artist">--</span>
+              </div>
+              <div class="standby-media-btns">
+                <button class="chip-btn icon-btn" data-media-act="prev" aria-label="Previous"></button>
+                <button class="chip-btn chip-accent icon-btn" data-media-act="play-pause" aria-label="Play or Pause"></button>
+                <button class="chip-btn icon-btn" data-media-act="next" aria-label="Next"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="standby-side">
+            <div class="widget w-cpu">
+              <div class="w-head"><span class="w-title">SYSTEM</span><span class="w-val" id="st-cpu">CPU --%</span></div>
+              <div class="kv-list">
+                <div class="kv"><span>MEMORY</span><b id="st-ram">--%</b></div>
+                <div class="kv"><span>TEMP</span><b id="st-temp">--°C</b></div>
+                <div class="kv"><span>NET</span><b id="st-net">↓0 ↑0</b></div>
+              </div>
+            </div>
+            <div class="widget w-gpu">
+              <div class="w-head"><span class="w-title">SESSION</span><span class="w-val" id="st-ws">WS --</span></div>
+              <div class="kv-list">
+                <div class="kv"><span>OBS</span><b id="st-obs">OBS OFF</b></div>
+                <div class="kv"><span>CAM</span><b id="st-cam">OFF</b></div>
+                <div class="kv"><span>UPTIME</span><b id="st-up">--</b></div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- VIEW 7: THEME -->
-      <section id="view-theme" class="view">
-        <div class="theme-panel">
-          <div class="theme-header">
-            <div>
-              <div class="ctrl-label">ACTIVE PALETTE</div>
-              <div class="theme-active-name" id="theme-active-name">--</div>
-            </div>
-            <div class="theme-toggles">
-              <button id="btn-oled-toggle" class="chip-btn">OLED BLACK: OFF</button>
-              <button id="btn-wakelock" class="chip-btn">KEEP AWAKE: --</button>
-              <a class="chip-btn" href="/ca-setup">iOS CA SETUP</a>
-            </div>
-          </div>
-          <div id="theme-grid" class="theme-grid"></div>
-        </div>
-      </section>
     </main>
+
+    <!-- Bottom Workspace Switcher -->
+    <div id="ws-bar" class="ws-bar" hidden>
+      <div id="ws-strip" class="ws-strip"></div>
+    </div>
 
     <!-- Bottom Mode Switcher -->
     <nav class="dock">
-      <button class="dock-btn active" data-view="home">HOME</button>
-      <button class="dock-btn" data-view="sys">SYS</button>
+      <button class="dock-btn active" data-view="dash">DASH</button>
       <button class="dock-btn" data-view="deck">DECK</button>
-      <button class="dock-btn" data-view="obs">OBS</button>
       <button class="dock-btn" data-view="cam">CAM</button>
       <button class="dock-btn" data-view="clock">CLK</button>
-      <button class="dock-btn" data-view="theme">THEME</button>
       <span class="conn-dot" id="conn-dot" title="WebSocket status"></span>
     </nav>
 
     <div id="toast" class="toast" hidden></div>
-    <video id="nosleep-video" src="/nosleep.mp4" playsinline muted loop preload="auto" style="position:fixed;bottom:0;right:0;width:1px;height:1px;opacity:0.001;pointer-events:none;"></video>
+    <video id="nosleep-video" src="/nosleep.mp4" playsinline webkit-playsinline muted loop preload="auto" style="position:fixed;bottom:1px;right:1px;width:2px;height:2px;opacity:0.02;pointer-events:none;z-index:1;"></video>
   </div>
 
   <script src="/app.js"></script>

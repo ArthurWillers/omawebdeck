@@ -43,6 +43,18 @@ OmaWebDeck turns an old iPhone (or any browser) into a local Omarchy/Hyprland de
 - `oled_black`: `true`/`false` — forces pure `#000000` background to protect OLED screens.
 - `font_family`: monospace font name (default `"JetBrains Mono"`).
 
+### `[[dashboards]]` and `[[dashboards.widgets]]`
+Create any number of separate Dashboards (tabs inside the `DASH` view):
+- `id`: unique slug (e.g. `"home"`, `"sys"`, `"obs"`)
+- `title`: short uppercase tab label (e.g. `"HOME"`, `"SYS"`, `"OBS"`)
+- `columns`: grid column count (`2`, `3`, `4`)
+- `[[dashboards.widgets]]`:
+  - `type`: `"cpu"`, `"ram"`, `"net"`, `"gpu"`, `"procs"`, `"media"`, `"host"`, `"obs_controls"`, `"obs_scenes"`, `"deck_quick"` (embeds quick buttons + vertical volume fader)
+  - `title`: optional custom card title
+  - `deck_id`: (for `deck_quick`) which `[[pages]]` ID to embed
+  - `span`: optional column span (`1`, `2`)
+  - `rows`: optional row span (`1`, `2`)
+
 ### `[[pages]]` and `[[pages.buttons]]`
 Each page has:
 - `id`: unique slug (e.g. `"main"`, `"omarchy"`, `"dev"`, `"media"`)
@@ -61,7 +73,7 @@ Each button inside `[[pages.buttons]]` has:
   - `"hyprctl"` — executes `hyprctl <command>` (e.g. `"dispatch togglefloating"`, `"dispatch fullscreen 1"`, `"dispatch killactive"`)
   - `"audio"` — PipeWire `wpctl` action: `"toggle-sink"`, `"toggle-mic"`, `"vol-up"`, `"vol-down"`
   - `"media"` — MPRIS media action via D-Bus: `"play-pause"`, `"next"`, `"prev"`
-  - `"shell"` — runs `sh -c "<command>"` asynchronously (e.g. `"omarchy theme switcher"`, `"omarchy capture screenshot region copy"`, `"omarchy-system-lock"`)
+  - `"shell"` — runs `sh -c "<command>"` asynchronously (e.g. `"omarchy-toggle-nightlight"`, `"omarchy capture screenshot region copy"`, `"omarchy-system-lock"`)
 
 ## Layout Design Guidelines
 

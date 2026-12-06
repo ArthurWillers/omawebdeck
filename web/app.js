@@ -8,37 +8,47 @@
     omarchyDetected: false,
     telemetry: null,
     webcam: null,
+    obs: null,
+    activeDashId: null,
     activePageId: null,
     wakeLock: null,
-    pc: null,
     stream: null,
     camRunning: false,
     oledCover: false,
-    camMode: "native", // default to 100% local v4l2loopback
-    camFacing: "environment", // "environment" (back) or "user" (front)
+    camFacing: "environment",
     camMirrorH: false,
     camFlipV: false,
     camRotate: 0,
+    p2pReceivers: 0,
     hist: { cpu: [], ram: [], net: [] },
   };
 
-  const ICONS = {
-    terminal: ">_",
-    globe: "◎",
-    search: "⌕",
-    lock: "⊘",
-    grid: "⊞",
-    camera: "◉",
-    mic: "●",
-    volume: "♫",
-    maximize: "⤢",
-    palette: "◈",
-    image: "▣",
-    moon: "◐",
-    coffee: "♨",
-    layers: "❐",
-    x: "✕",
+  const SVG_PATHS = {
+    terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
+    camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    mic: '<rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/>',
+    volume: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+    maximize: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
+    palette: '<circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/><circle cx="12" cy="15" r="1"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="1"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+    moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>',
+    coffee: '<path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="2" x2="6" y2="5"/><line x1="10" y1="2" x2="10" y2="5"/><line x1="14" y1="2" x2="14" y2="5"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/>',
+    x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    prev: '<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
+    pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+    next: '<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
   };
+
+  function svgIcon(name, size = 14) {
+    const inner = SVG_PATHS[name] || SVG_PATHS.grid;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${inner}</svg>`;
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -51,8 +61,10 @@
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
     $("clock").textContent = `${hh}:${mm}`;
     $("standby-time").textContent = `${hh}:${mm}`;
+    if ($("standby-secs")) $("standby-secs").textContent = ss;
     $("standby-date").textContent = now.toLocaleDateString(undefined, {
       weekday: "short",
       day: "2-digit",
@@ -61,7 +73,14 @@
     });
   }
   updateClock();
-  setInterval(updateClock, 2000);
+  setInterval(updateClock, 1000);
+
+  // Wire static Standby media buttons with SVG icons
+  document.querySelectorAll("#view-clock [data-media-act]").forEach((b) => {
+    const act = b.dataset.mediaAct;
+    b.innerHTML = svgIcon(act === "play-pause" ? "play" : act, 14);
+    b.onclick = () => sendWS({ type: "media", mode: act });
+  });
 
   // ---- Sparklines ----
   function pushHist(arr, val) {
@@ -69,12 +88,11 @@
     if (arr.length > MAX_HIST) arr.shift();
   }
 
-  function renderSpark(svgId, values, colorVar, fixedMax) {
-    const svg = $(svgId);
+  function drawSpark(svg, values, colorVar, fixedMax) {
     if (!svg || values.length < 2) return;
     const maxVal = fixedMax || Math.max(10, ...values);
     const w = 200;
-    const h = 44;
+    const h = 38;
     const step = w / (MAX_HIST - 1);
     const offset = (MAX_HIST - values.length) * step;
 
@@ -88,7 +106,6 @@
     const lastX = (offset + (values.length - 1) * step).toFixed(1);
     const firstX = offset.toFixed(1);
     const area = `${firstX},${h} ${pts}${lastX},${h}`;
-
     svg.innerHTML = `
       <polygon points="${area}" fill="var(${colorVar})" fill-opacity="0.18"></polygon>
       <polyline points="${pts}" fill="none" stroke="var(${colorVar})" stroke-width="1.8"></polyline>
@@ -105,7 +122,7 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 1800);
   }
 
-  // ---- Keep Awake (Wake Lock API + iOS Safari/PWA NoSleep looping video) ----
+  // ---- Keep Awake (Wake Lock API + iOS NoSleep MP4 + keepalive) ----
   let noSleepActive = false;
   async function requestWakeLock() {
     const vid = $("nosleep-video");
@@ -114,39 +131,33 @@
         vid.muted = true;
         vid.playsInline = true;
         vid.loop = true;
-        await vid.play();
-        noSleepActive = true;
+        if (vid.paused) {
+          await vid.play();
+        }
+        noSleepActive = !vid.paused;
       } catch {}
     }
-    if ("wakeLock" in navigator) {
+    if ("wakeLock" in navigator && !state.wakeLock) {
       try {
         state.wakeLock = await navigator.wakeLock.request("screen");
         state.wakeLock.addEventListener("release", () => {
           state.wakeLock = null;
-          updateWakeLockBadge();
         });
       } catch {}
     }
-    updateWakeLockBadge();
-  }
-
-  function updateWakeLockBadge() {
-    const on = noSleepActive || !!state.wakeLock;
-    $("btn-wakelock").textContent = on ? "KEEP AWAKE: ON" : "KEEP AWAKE: TAP";
-    $("btn-wakelock").classList.toggle("active", on);
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      requestWakeLock();
-    }
+    if (document.visibilityState === "visible") requestWakeLock();
   });
   ["touchstart", "click"].forEach((ev) => {
     document.addEventListener(ev, () => {
-      if (!noSleepActive || !state.wakeLock) requestWakeLock();
+      requestWakeLock();
     }, { passive: true });
   });
-  updateWakeLockBadge();
+  setInterval(() => {
+    if (document.visibilityState === "visible") requestWakeLock();
+  }, 15000);
 
   // ---- Theme Engine ----
   function applyTheme(pal) {
@@ -175,34 +186,359 @@
     }
     const meta = $("meta-theme-color");
     if (meta) meta.setAttribute("content", pal.darker_background || pal.background);
-
-    $("theme-active-name").textContent = `${pal.name.toUpperCase()} (${pal.source.toUpperCase()})`;
-    renderThemeGrid();
   }
 
-  function renderThemeGrid() {
-    const grid = $("theme-grid");
-    if (!grid || !state.config) return;
-    const mode = (state.config.theme.mode || "auto").toLowerCase();
-    const oled = !!state.config.theme.oled_black;
-    $("btn-oled-toggle").textContent = `OLED BLACK: ${oled ? "ON" : "OFF"}`;
-    $("btn-oled-toggle").classList.toggle("active", oled);
+  function renderThemeGrid() {}
 
-    const items = [];
-    if (state.omarchyDetected) {
-      items.push({ id: "auto", label: "AUTO (OMARCHY)" });
+  // ---- Shared Tile & Volume Fader Builders ----
+  function applyGridPlacement(el, item) {
+    const w = item.w || item.span || 1;
+    const h = item.h || item.rows || 1;
+    if (item.x > 0) {
+      el.style.gridColumn = `${item.x} / span ${w}`;
+    } else if (w > 1) {
+      el.style.gridColumn = `span ${w}`;
     }
-    for (const p of state.presets) {
-      items.push({ id: p, label: p.toUpperCase() });
+    if (item.y > 0) {
+      el.style.gridRow = `${item.y} / span ${h}`;
+    } else if (h > 1) {
+      el.style.gridRow = `span ${h}`;
+    }
+  }
+
+  function createTileButton(btn) {
+    const el = document.createElement("button");
+    el.className = "tile";
+    if (btn.color) el.style.setProperty("--tile-color", `var(--${btn.color}, var(--accent))`);
+    applyGridPlacement(el, btn);
+    const iconMarkup = svgIcon(btn.icon, 14);
+    el.innerHTML = `
+      <div class="tile-top">
+        <span class="tile-icon">${iconMarkup}</span>
+        <span class="tile-sub">${escapeHTML(btn.kind || "")}</span>
+      </div>
+      <div>
+        <div class="tile-label">${escapeHTML(btn.label)}</div>
+        ${btn.sub ? `<div class="tile-sub">${escapeHTML(btn.sub)}</div>` : ""}
+      </div>
+    `;
+    el.onclick = () => {
+      el.classList.add("pressed");
+      setTimeout(() => el.classList.remove("pressed"), 120);
+      sendWS({ type: "action", button_id: btn.id });
+    };
+    return el;
+  }
+
+  let volDragging = false;
+  let lastVolDragEnd = 0;
+  let lastVolSent = 0;
+
+  function updateAllAudioUI(a) {
+    const avail = !!(a && a.available);
+    const vol = avail ? Math.min(100, Math.max(0, a.volume)) : 0;
+    const volText = avail ? (a.muted ? "MUTE" : `${vol}%`) : "--%";
+    const micText = avail ? (a.mic_muted ? "MIC OFF" : "MIC ON") : "MIC";
+
+    document.querySelectorAll("[data-audio-panel]").forEach((panel) => {
+      panel.hidden = !avail;
+    });
+    document.querySelectorAll("[data-mute-sink]").forEach((el) => { el.classList.toggle("muted", !!(a && a.muted)); });
+    document.querySelectorAll("[data-mute-mic]").forEach((el) => {
+      el.classList.toggle("muted", !!(a && a.mic_muted));
+      el.textContent = micText;
+    });
+    if (!volDragging && Date.now() - lastVolDragEnd > 500) {
+      document.querySelectorAll("[data-vol-val]").forEach((el) => { el.textContent = volText; });
+      updateFaderPositions(vol);
+    }
+  }
+
+  function updateFaderPositions(pct) {
+    const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+    document.querySelectorAll(".vol-fader").forEach((fader) => {
+      const fill = fader.querySelector(".vol-fill");
+      const thumb = fader.querySelector(".vol-thumb");
+      if (fill) fill.style.height = `${clamped}%`;
+      if (thumb) thumb.style.bottom = `calc(${clamped}% - 4px)`;
+      fader.setAttribute("aria-valuenow", String(clamped));
+    });
+  }
+
+  function bindVerticalFader(faderEl) {
+    const handlePointer = (clientY, forceSend) => {
+      const rect = faderEl.getBoundingClientRect();
+      if (!rect.height) return;
+      const ratio = (rect.bottom - clientY) / rect.height;
+      const val = Math.min(100, Math.max(0, Math.round(ratio * 100)));
+      updateFaderPositions(val);
+      document.querySelectorAll("[data-vol-val]").forEach((el) => { el.textContent = `${val}%`; });
+      const now = Date.now();
+      if (forceSend || now - lastVolSent >= 80) {
+        lastVolSent = now;
+        sendWS({ type: "volume", node: "sink", value: val });
+      }
+    };
+    faderEl.addEventListener("pointerdown", (e) => {
+      volDragging = true;
+      faderEl.setPointerCapture(e.pointerId);
+      handlePointer(e.clientY, true);
+    });
+    faderEl.addEventListener("pointermove", (e) => {
+      if (volDragging) handlePointer(e.clientY, false);
+    });
+    ["pointerup", "pointercancel"].forEach((ev) => {
+      faderEl.addEventListener(ev, (e) => {
+        if (!volDragging) return;
+        handlePointer(e.clientY, true);
+        volDragging = false;
+        lastVolDragEnd = Date.now();
+      });
+    });
+  }
+
+  // Bind the static fader in DECK view
+  const deckAudioBar = $("audio-bar");
+  deckAudioBar.setAttribute("data-audio-panel", "1");
+  $("vol-val").setAttribute("data-vol-val", "1");
+  $("btn-mute-sink").setAttribute("data-mute-sink", "1");
+  $("btn-mute-mic").setAttribute("data-mute-mic", "1");
+  $("btn-mute-sink").onclick = () => sendWS({ type: "toggle_mute", node: "sink" });
+  $("btn-mute-mic").onclick = () => sendWS({ type: "toggle_mute", node: "mic" });
+  bindVerticalFader($("vol-slider"));
+
+  // ---- Configurable Dashboards Renderer ----
+  function renderDashboards() {
+    if (!state.config) return;
+    const dashes = (state.config.dashboards && state.config.dashboards.length)
+      ? state.config.dashboards
+      : [{ id: "home", title: "HOME", columns: 3, widgets: [{ type: "cpu" }, { type: "ram" }, { type: "net" }] }];
+
+    if (!state.activeDashId || !dashes.some((d) => d.id === state.activeDashId)) {
+      state.activeDashId = dashes[0].id;
     }
 
+    const tabs = $("dash-tabs");
+    tabs.innerHTML = "";
+    for (const d of dashes) {
+      const b = document.createElement("button");
+      b.className = "tab-btn" + (d.id === state.activeDashId ? " active" : "");
+      b.textContent = d.title || d.id.toUpperCase();
+      b.onclick = () => {
+        state.activeDashId = d.id;
+        renderDashboards();
+      };
+      tabs.appendChild(b);
+    }
+
+    const dash = dashes.find((d) => d.id === state.activeDashId) || dashes[0];
+    $("dash-meta").textContent = `${dash.title || dash.id} · ${dash.columns || 3} cols`;
+
+    const grid = $("dash-grid");
+    grid.style.setProperty("--dash-cols", String(dash.columns || 3));
+    if (dash.rows && dash.rows > 0) {
+      grid.style.gridTemplateRows = `repeat(${dash.rows}, minmax(0, 1fr))`;
+    } else {
+      grid.style.gridTemplateRows = "";
+    }
     grid.innerHTML = "";
-    for (const it of items) {
-      const btn = document.createElement("button");
-      btn.className = "theme-card" + (mode === it.id ? " active" : "");
-      btn.textContent = it.label;
-      btn.onclick = () => sendWS({ type: "set_theme", mode: it.id });
-      grid.appendChild(btn);
+
+    for (const w of dash.widgets || []) {
+      const el = buildWidget(w);
+      applyGridPlacement(el, w);
+      grid.appendChild(el);
+    }
+
+    // Populate with latest data immediately
+    if (state.telemetry) updateDashboardData(state.telemetry);
+    if (state.obs) updateOBSWidgets(state.obs);
+  }
+
+  function buildWidget(w) {
+    const type = (w.type || "").toLowerCase();
+    const wrap = document.createElement("div");
+
+    switch (type) {
+      case "cpu":
+        wrap.className = "widget w-cpu";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "CPU")}</span><span class="w-val" data-bind="cpu-val">--%</span></div>
+          <svg class="spark" data-spark="cpu" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
+          <div class="w-foot"><span data-bind="temp">--°C</span><span data-bind="load">LOAD --</span></div>`;
+        return wrap;
+
+      case "ram":
+        wrap.className = "widget w-ram";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "MEMORY & DISK")}</span><span class="w-val" data-bind="ram-val">--%</span></div>
+          <svg class="spark" data-spark="ram" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
+          <div class="w-foot"><span data-bind="ram-mb">-- GB</span><span data-bind="disk">DSK --%</span></div>
+          <div class="bar-track"><div class="bar-fill" data-bind="disk-bar"></div></div>`;
+        return wrap;
+
+      case "net":
+        wrap.className = "widget w-net";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "NETWORK")}</span><span class="w-val" data-bind="net-val">↓0 ↑0</span></div>
+          <svg class="spark" data-spark="net" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
+          <div class="w-foot"><span data-bind="host">--</span><span data-bind="uptime">UP --</span></div>`;
+        return wrap;
+
+      case "gpu":
+        wrap.className = "widget w-gpu";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "GPU & POWER")}</span><span class="w-val" data-bind="gpu-val">--</span></div>
+          <div class="kv-list">
+            <div class="kv"><span>GPU</span><b data-bind="gpu-name">--</b></div>
+            <div class="kv"><span>VRAM</span><b data-bind="gpu-vram">--</b></div>
+            <div class="kv"><span>BATTERY</span><b data-bind="bat">--</b></div>
+          </div>`;
+        return wrap;
+
+      case "procs":
+        wrap.className = "widget w-procs";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "TOP PROCESSES")}</span><span class="w-sub">CPU / MEM</span></div>
+          <div class="proc-list" data-bind="procs"></div>`;
+        return wrap;
+
+      case "host":
+        wrap.className = "widget w-gpu";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "HOST & CAM")}</span><span class="w-sub" data-bind="os">--</span></div>
+          <div class="kv-list">
+            <div class="kv"><span>KERNEL</span><b data-bind="kernel">--</b></div>
+            <div class="kv"><span>UPTIME</span><b data-bind="uptime">--</b></div>
+            <div class="kv"><span>OBS</span><b data-bind="obs-summary">OFF</b></div>
+          </div>`;
+        return wrap;
+
+      case "media":
+        wrap.className = "widget w-media";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "NOW PLAYING")}</span><span class="w-sub" data-bind="media-player">MPRIS</span></div>
+          <div class="media-meta">
+            <div class="media-title" data-bind="media-title">Nothing playing</div>
+            <div class="media-artist" data-bind="media-artist">--</div>
+          </div>
+          <div class="ctrl-row">
+            <button class="chip-btn icon-btn" data-media-act="prev" aria-label="Previous">${svgIcon("prev", 14)}</button>
+            <button class="chip-btn chip-accent icon-btn" data-media-act="play-pause" aria-label="Play or Pause">${svgIcon("play", 14)}</button>
+            <button class="chip-btn icon-btn" data-media-act="next" aria-label="Next">${svgIcon("next", 14)}</button>
+          </div>`;
+        wrap.querySelectorAll("[data-media-act]").forEach((b) => {
+          b.onclick = () => sendWS({ type: "media", mode: b.dataset.mediaAct });
+        });
+        return wrap;
+
+      case "deck_quick": {
+        wrap.className = "dash-quick-wrap";
+        const gridEl = document.createElement("div");
+        gridEl.className = "dash-quick-grid";
+        const pages = state.config.pages || [];
+        const page = pages.find((p) => p.id === w.deck_id) || pages[0];
+        if (page) {
+          gridEl.style.gridTemplateColumns = `repeat(${Math.min(3, page.columns || 3)}, minmax(0, 1fr))`;
+          for (const btn of (page.buttons || []).slice(0, 9)) {
+            gridEl.appendChild(createTileButton(btn));
+          }
+        }
+        wrap.appendChild(gridEl);
+
+        const audioAside = document.createElement("aside");
+        audioAside.className = "audio-vertical";
+        audioAside.setAttribute("data-audio-panel", "1");
+        audioAside.innerHTML = `
+          <button class="chip" data-mute-sink="1" title="Toggle Output Mute">VOL<br><span data-vol-val="1">--%</span></button>
+          <div class="vol-fader" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+            <div class="vol-fill"></div>
+            <div class="vol-thumb"></div>
+          </div>
+          <button class="chip" data-mute-mic="1" title="Toggle Mic Mute">MIC</button>`;
+        audioAside.querySelector("[data-mute-sink]").onclick = () => sendWS({ type: "toggle_mute", node: "sink" });
+        audioAside.querySelector("[data-mute-mic]").onclick = () => sendWS({ type: "toggle_mute", node: "mic" });
+        bindVerticalFader(audioAside.querySelector(".vol-fader"));
+        wrap.appendChild(audioAside);
+        return wrap;
+      }
+
+      case "obs_controls":
+        wrap.className = "obs-left";
+        wrap.innerHTML = `
+          <div class="obs-bar">
+            <div class="obs-status-group">
+              <span class="ctrl-label">OBS</span>
+              <span class="chip" data-obs="conn">OFFLINE</span>
+              <span class="metric" data-obs="fps" hidden>-- FPS</span>
+              <span class="metric" data-obs="cpu" hidden>CPU --%</span>
+            </div>
+            <button class="chip-btn" data-obs-act="toggle_obs" hidden>STOP OBS</button>
+          </div>
+          <div class="obs-offline-card" data-obs="offline-card">
+            <div class="obs-offline-title" data-obs="offline-title">OBS Studio is offline</div>
+            <div class="obs-offline-sub" data-obs="offline-sub">Start OBS to control Virtual Cam, Stream, Record, Scenes &amp; Audio.</div>
+            <button class="tile obs-tile obs-start-hero" data-obs-act="toggle_obs" data-obs="start-hero">
+              <span class="tile-label">START OBS</span>
+              <span class="tile-sub">Virtual Cam · Tray</span>
+            </button>
+          </div>
+          <div class="obs-connected-body" data-obs="connected-body" hidden>
+            <div class="obs-actions">
+              <button class="tile obs-tile" data-obs-act="toggle_virtualcam" data-obs-tile="vcam">
+                <span class="tile-label">VIRTUAL CAM</span>
+                <span class="tile-sub" data-obs="vcam-sub">OFF</span>
+              </button>
+              <button class="tile obs-tile" data-obs-act="toggle_stream" data-obs-tile="stream">
+                <span class="tile-label">STREAM</span>
+                <span class="tile-sub" data-obs="stream-sub">OFFLINE</span>
+              </button>
+              <button class="tile obs-tile" data-obs-act="toggle_record" data-obs-tile="rec">
+                <span class="tile-label">RECORD</span>
+                <span class="tile-sub" data-obs="rec-sub">IDLE</span>
+              </button>
+              <button class="tile obs-tile" data-obs-act="toggle_pause_record" data-obs-tile="pause" hidden>
+                <span class="tile-label">PAUSE REC</span>
+                <span class="tile-sub" data-obs="pause-sub">ACTIVE</span>
+              </button>
+              <button class="tile obs-tile" data-obs-act="toggle_studio" data-obs-tile="studio">
+                <span class="tile-label">STUDIO MODE</span>
+                <span class="tile-sub" data-obs="studio-sub">OFF</span>
+              </button>
+              <button class="tile obs-tile obs-tile-accent" data-obs-act="transition" data-obs-tile="transition" hidden>
+                <span class="tile-label">TRANSITION</span>
+                <span class="tile-sub" data-obs="transition-sub">PVW → LIVE</span>
+              </button>
+              <button class="tile obs-tile" data-obs-act="toggle_replay" data-obs-tile="replay" hidden>
+                <span class="tile-label">REPLAY BUF</span>
+                <span class="tile-sub" data-obs="replay-sub">OFF</span>
+              </button>
+              <button class="tile obs-tile obs-tile-accent" data-obs-act="save_replay" data-obs-tile="save-replay" hidden>
+                <span class="tile-label">SAVE REPLAY</span>
+                <span class="tile-sub">CLIP</span>
+              </button>
+            </div>
+            <div class="obs-mixer" data-obs="mixer" hidden></div>
+          </div>`;
+        wrap.querySelectorAll("[data-obs-act]").forEach((b) => {
+          b.onclick = () => sendWS({ type: "obs", mode: b.dataset.obsAct });
+        });
+        return wrap;
+
+      case "obs_scenes":
+        wrap.className = "obs-right";
+        wrap.innerHTML = `
+          <div class="widget obs-scenes-card">
+            <div class="w-head"><span class="w-title">${escapeHTML(w.title || "SCENES")}</span><span class="w-sub" data-obs="scene-cur">--</span></div>
+            <div class="obs-scenes" data-obs="scenes"></div>
+            <div class="obs-scenes-empty" data-obs="scenes-empty">Connect OBS to load scenes.</div>
+          </div>
+          <div class="cam-diag" data-obs="diag" hidden></div>`;
+        return wrap;
+
+      default:
+        wrap.className = "widget";
+        wrap.innerHTML = `<div class="w-head"><span class="w-title">${escapeHTML(type.toUpperCase())}</span></div><div class="w-sub">Unknown widget</div>`;
+        return wrap;
     }
   }
 
@@ -231,127 +567,225 @@
     const page = pages.find((p) => p.id === state.activePageId) || pages[0];
     const grid = $("deck-grid");
     grid.style.setProperty("--cols", String(page.columns || 4));
+    if (page.rows && page.rows > 0) {
+      grid.style.gridTemplateRows = `repeat(${page.rows}, minmax(0, 1fr))`;
+    } else {
+      grid.style.gridTemplateRows = "";
+    }
     grid.innerHTML = "";
-
     for (const btn of page.buttons || []) {
       grid.appendChild(createTileButton(btn));
     }
-
-    // Also populate HOME quick-deck with up to 9 buttons from first page
-    const homeGrid = $("home-deck-grid");
-    if (homeGrid) {
-      homeGrid.innerHTML = "";
-      const firstBtns = (pages[0] && pages[0].buttons) ? pages[0].buttons.slice(0, 9) : [];
-      for (const btn of firstBtns) {
-        homeGrid.appendChild(createTileButton(btn));
-      }
-    }
   }
 
-  function createTileButton(btn) {
-    const el = document.createElement("button");
-    el.className = "tile";
-    if (btn.color) {
-      el.style.setProperty("--tile-color", `var(--${btn.color}, var(--accent))`);
-    }
-    if (btn.span && btn.span > 1) {
-      el.style.gridColumn = `span ${btn.span}`;
-    }
-    const iconChar = ICONS[btn.icon] || "▪";
-    el.innerHTML = `
-      <div class="tile-top">
-        <span class="tile-icon">${iconChar}</span>
-        <span class="tile-sub">${escapeHTML(btn.kind || "")}</span>
-      </div>
-      <div>
-        <div class="tile-label">${escapeHTML(btn.label)}</div>
-        ${btn.sub ? `<div class="tile-sub">${escapeHTML(btn.sub)}</div>` : ""}
-      </div>
-    `;
-    el.onclick = () => {
-      el.classList.add("pressed");
-      setTimeout(() => el.classList.remove("pressed"), 120);
-      sendWS({ type: "action", button_id: btn.id });
-    };
-    return el;
-  }
-
-  // ---- Telemetry ----
+  // ---- Telemetry & Live Widget Updaters ----
   function fmtRate(kbps) {
     if (kbps >= 1024) return `${(kbps / 1024).toFixed(1)}M`;
     return `${Math.round(kbps)}K`;
   }
 
-  function renderAudio(a) {
-    const avail = !!(a && a.available);
-    $("audio-bar").hidden = !avail;
-    if ($("audio-bar-home")) $("audio-bar-home").hidden = !avail;
-    if (!avail) return;
-
-    const vol = Math.min(100, Math.max(0, a.volume));
-    const volText = a.muted ? "MUTE" : `${vol}%`;
-    const micText = a.mic_muted ? "MIC OFF" : "MIC ON";
-
-    $("vol-val").textContent = volText;
-    $("btn-mute-sink").classList.toggle("muted", !!a.muted);
-    $("btn-mute-mic").classList.toggle("muted", !!a.mic_muted);
-    $("btn-mute-mic").textContent = micText;
-
-    if ($("vol-val-hm")) {
-      $("vol-val-hm").textContent = volText;
-      $("btn-mute-sink-hm").classList.toggle("muted", !!a.muted);
-      $("btn-mute-mic-hm").classList.toggle("muted", !!a.mic_muted);
-      $("btn-mute-mic-hm").textContent = micText;
-    }
-
-    if (!volDragging) {
-      setFaderUI(vol);
-    }
+  function setBind(name, text) {
+    document.querySelectorAll(`[data-bind="${name}"]`).forEach((el) => { el.textContent = text; });
   }
 
-  function renderMedia(m) {
+  function updateDashboardData(t) {
+    setBind("cpu-val", `${t.cpu_percent.toFixed(1)}%`);
+    setBind("temp", t.temp_c > 0 ? `${t.temp_c.toFixed(1)}°C` : "--°C");
+    setBind("load", `LOAD ${t.load_avg || "--"}`);
+    document.querySelectorAll('[data-spark="cpu"]').forEach((s) => drawSpark(s, state.hist.cpu, "--blue", 100));
+
+    setBind("ram-val", `${t.ram_percent.toFixed(1)}%`);
+    setBind("ram-mb", `${(t.ram_used_mb / 1024).toFixed(1)} / ${(t.ram_total_mb / 1024).toFixed(1)} GB`);
+    setBind("disk", `DSK ${Math.round(t.disk_percent)}%`);
+    document.querySelectorAll('[data-bind="disk-bar"]').forEach((b) => {
+      b.style.width = `${Math.min(100, Math.round(t.disk_percent))}%`;
+    });
+    document.querySelectorAll('[data-spark="ram"]').forEach((s) => drawSpark(s, state.hist.ram, "--magenta", 100));
+
+    setBind("net-val", `↓${fmtRate(t.net_rx_kbps || 0)} ↑${fmtRate(t.net_tx_kbps || 0)}`);
+    setBind("host", t.hostname || "--");
+    setBind("uptime", `UP ${t.uptime || "--"}`);
+    setBind("os", (t.os || "linux").toUpperCase());
+    setBind("kernel", t.kernel || "--");
+    document.querySelectorAll('[data-spark="net"]').forEach((s) => drawSpark(s, state.hist.net, "--cyan", 0));
+
+    if (t.gpu && t.gpu.available) {
+      if (t.gpu.sleeping) {
+        setBind("gpu-val", "D3COLD");
+        setBind("gpu-name", t.gpu.name || "NVIDIA dGPU");
+        setBind("gpu-vram", "Sleeping");
+      } else {
+        setBind("gpu-val", `${Math.round(t.gpu.util_pct)}% · ${Math.round(t.gpu.temp_c)}°C`);
+        setBind("gpu-name", t.gpu.name || "NVIDIA");
+        setBind("gpu-vram", `${t.gpu.mem_used_mb} / ${t.gpu.mem_total_mb} MB`);
+      }
+    } else {
+      setBind("gpu-val", "iGPU");
+      setBind("gpu-name", "Integrated");
+      setBind("gpu-vram", "Shared");
+    }
+    setBind("bat", t.battery_pct >= 0 ? `${t.battery_pct}% (${t.battery_status || "AC"})` : "AC Power");
+
+    document.querySelectorAll('[data-bind="procs"]').forEach((procEl) => {
+      procEl.innerHTML = "";
+      for (const p of t.top_procs || []) {
+        const row = document.createElement("div");
+        row.className = "proc-row";
+        row.innerHTML = `<span class="proc-name">${escapeHTML(p.name)}</span><span class="proc-cpu">${p.cpu.toFixed(1)}%</span><span class="proc-mem">${p.mem.toFixed(1)}%</span>`;
+        procEl.appendChild(row);
+      }
+    });
+
+    updateMediaWidgets(t.media);
+  }
+
+  function updateMediaWidgets(m) {
     const avail = !!(m && m.available);
-    const pText = avail ? `${(m.player || "MPRIS").toUpperCase()} · ${(m.status || "").toUpperCase()}` : "MPRIS";
-    const tText = avail ? (m.title || "Active player") : "Nothing playing";
-    const aText = avail ? (m.artist || "--") : "--";
-    const btnText = (avail && m.status === "Playing") ? "⏸" : "▶";
-
-    if ($("hm-media-player")) {
-      $("hm-media-player").textContent = pText;
-      $("hm-media-title").textContent = tText;
-      $("hm-media-artist").textContent = aText;
-      $("btn-hm-play").textContent = btnText;
-    }
+    setBind("media-player", avail ? `${(m.player || "MPRIS").toUpperCase()} · ${(m.status || "").toUpperCase()}` : "MPRIS");
+    setBind("media-title", avail ? (m.title || "Active player") : "Nothing playing");
+    setBind("media-artist", avail ? (m.artist || "--") : "--");
+    document.querySelectorAll('[data-media-act="play-pause"]').forEach((b) => {
+      b.innerHTML = (avail && m.status === "Playing") ? svgIcon("pause", 14) : svgIcon("play", 14);
+    });
   }
 
-  function renderHerdr(h) {
-    const card = $("w-herdr");
-    if (!h || !h.available) {
-      card.hidden = true;
-      return;
-    }
-    card.hidden = false;
-    $("ov-herdr-proj").textContent = (h.project || "HERDR").toUpperCase();
-    const agEl = $("ov-agents");
-    agEl.innerHTML = "";
-    for (const a of h.agents || []) {
-      const sp = document.createElement("span");
-      sp.className = "agent-pill" + (a.status === "working" ? " working" : "");
-      sp.textContent = `${a.name}:${a.status}`;
-      agEl.appendChild(sp);
-    }
-    const tdEl = $("ov-todos");
-    tdEl.innerHTML = "";
-    if (!(h.todos && h.todos.length)) {
-      tdEl.innerHTML = `<div class="proc-row"><span class="proc-name" style="color:var(--fg-dim)">No pending to-dos</span></div>`;
-      return;
-    }
-    for (const td of h.todos) {
-      const row = document.createElement("div");
-      row.className = "proc-row";
-      row.innerHTML = `<span class="proc-name">• ${escapeHTML(td.text)}</span><span class="proc-mem">${escapeHTML(td.priority || "")}</span>`;
-      tdEl.appendChild(row);
-    }
+  function updateOBSWidgets(o) {
+    if (!o) return;
+    state.obs = o;
+    const summary = o.recording ? "OBS REC" : (o.streaming ? "OBS LIVE" : (o.virtual_cam ? "OBS VCAM" : (o.connected ? "OBS ON" : "OBS OFF")));
+    setBind("obs-summary", summary);
+    if ($("st-obs")) $("st-obs").textContent = summary;
+
+    document.querySelectorAll('[data-obs="conn"]').forEach((el) => {
+      el.textContent = o.connected ? "CONNECTED" : (o.process_running ? "STARTING" : "OFFLINE");
+      el.classList.toggle("muted", !o.connected);
+    });
+    document.querySelectorAll('[data-obs="fps"]').forEach((el) => {
+      el.hidden = !o.connected;
+      if (o.connected) el.textContent = `${o.fps || 0} FPS`;
+    });
+    document.querySelectorAll('[data-obs="cpu"]').forEach((el) => {
+      el.hidden = !o.connected;
+      if (o.connected) el.textContent = `CPU ${o.cpu || 0}%`;
+    });
+    document.querySelectorAll('[data-obs-act="toggle_obs"]').forEach((b) => {
+      if (b.dataset.obs === "start-hero") {
+        b.hidden = !!o.process_running;
+        return;
+      }
+      b.hidden = !o.process_running;
+      b.textContent = "STOP OBS";
+    });
+
+    document.querySelectorAll('[data-obs="offline-card"]').forEach((el) => { el.hidden = !!o.connected; });
+    document.querySelectorAll('[data-obs="connected-body"]').forEach((el) => { el.hidden = !o.connected; });
+    document.querySelectorAll('[data-obs="offline-title"]').forEach((el) => {
+      el.textContent = o.process_running ? "Connecting to OBS WebSocket..." : "OBS Studio is offline";
+    });
+    document.querySelectorAll('[data-obs="offline-sub"]').forEach((el) => {
+      el.textContent = o.error || (o.process_running
+        ? "Waiting for obs-websocket on port 4455."
+        : "Launch OBS to control Virtual Cam, Stream, Record, Scenes & Audio.");
+    });
+
+    document.querySelectorAll('[data-obs-tile="vcam"]').forEach((el) => el.classList.toggle("on", !!o.virtual_cam));
+    document.querySelectorAll('[data-obs="vcam-sub"]').forEach((el) => { el.textContent = o.virtual_cam ? "ACTIVE" : "OFF"; });
+    document.querySelectorAll('[data-obs-tile="rec"]').forEach((el) => el.classList.toggle("rec", !!o.recording));
+    document.querySelectorAll('[data-obs="rec-sub"]').forEach((el) => { el.textContent = o.recording ? (o.record_time || "REC") : "IDLE"; });
+
+    document.querySelectorAll('[data-obs-tile="pause"]').forEach((el) => {
+      el.hidden = !o.recording;
+      el.classList.toggle("on", !!o.record_paused);
+    });
+    document.querySelectorAll('[data-obs="pause-sub"]').forEach((el) => {
+      el.textContent = o.record_paused ? "PAUSED" : "ACTIVE";
+    });
+
+    document.querySelectorAll('[data-obs-tile="stream"]').forEach((el) => el.classList.toggle("rec", !!o.streaming));
+    document.querySelectorAll('[data-obs="stream-sub"]').forEach((el) => { el.textContent = o.streaming ? (o.stream_time || "LIVE") : "OFFLINE"; });
+
+    document.querySelectorAll('[data-obs-tile="studio"]').forEach((el) => el.classList.toggle("on", !!o.studio_mode));
+    document.querySelectorAll('[data-obs="studio-sub"]').forEach((el) => { el.textContent = o.studio_mode ? "ON" : "OFF"; });
+    document.querySelectorAll('[data-obs-tile="transition"]').forEach((el) => { el.hidden = !o.studio_mode; });
+
+    document.querySelectorAll('[data-obs-tile="replay"]').forEach((el) => {
+      el.hidden = !o.replay_available;
+      el.classList.toggle("on", !!o.replay_active);
+    });
+    document.querySelectorAll('[data-obs="replay-sub"]').forEach((el) => { el.textContent = o.replay_active ? "ACTIVE" : "OFF"; });
+    document.querySelectorAll('[data-obs-tile="save-replay"]').forEach((el) => { el.hidden = !o.replay_active; });
+
+    document.querySelectorAll('[data-obs="mixer"]').forEach((mx) => {
+      const inputs = o.audio_inputs || [];
+      mx.hidden = !o.connected || inputs.length === 0;
+      if (mx.hidden) {
+        mx.dataset.sig = "";
+        return;
+      }
+      const sig = inputs.map((inp) => `${inp.name}:${inp.muted ? 1 : 0}`).join("|");
+      if (mx.dataset.sig === sig) return;
+      mx.dataset.sig = sig;
+      mx.innerHTML = "";
+      for (const inp of inputs) {
+        const b = document.createElement("button");
+        b.className = "obs-mix-btn" + (inp.muted ? " muted" : " active");
+        b.innerHTML = `<span class="obs-mix-name">${escapeHTML(inp.name)}</span><span class="obs-mix-state">${inp.muted ? "MUTED" : "ON"}</span>`;
+        b.onclick = () => sendWS({ type: "obs", mode: "toggle_input_mute", arg: inp.name });
+        mx.appendChild(b);
+      }
+    });
+
+    document.querySelectorAll('[data-obs="scene-cur"]').forEach((el) => {
+      if (!o.connected) { el.textContent = "--"; return; }
+      el.textContent = o.studio_mode && o.preview_scene
+        ? `LIVE: ${o.current_scene || "--"} · PVW: ${o.preview_scene}`
+        : (o.current_scene || "--");
+    });
+
+    document.querySelectorAll('[data-obs="scenes-empty"]').forEach((el) => {
+      el.hidden = !!(o.connected && o.scenes && o.scenes.length);
+      if (!o.connected) el.textContent = "Connect OBS to load scenes.";
+      else if (!o.scenes || !o.scenes.length) el.textContent = "No scenes found in OBS.";
+    });
+
+    document.querySelectorAll('[data-obs="scenes"]').forEach((scEl) => {
+      if (!o.connected) {
+        if (scEl.dataset.sig !== "") {
+          scEl.dataset.sig = "";
+          scEl.innerHTML = "";
+        }
+        return;
+      }
+      const sig = `${o.studio_mode ? 1 : 0}|${o.current_scene || ""}|${o.preview_scene || ""}|${(o.scenes || []).join(",")}`;
+      if (scEl.dataset.sig === sig) return;
+      scEl.dataset.sig = sig;
+      scEl.innerHTML = "";
+      for (const name of o.scenes || []) {
+        const isLive = name === o.current_scene;
+        const isPvw = !!o.studio_mode && name === o.preview_scene;
+        const b = document.createElement("button");
+        b.className = "scene-btn" + (isLive ? " active" : "") + (isPvw ? " preview" : "");
+        const badge = isLive ? "LIVE" : (isPvw ? "PVW" : "");
+        b.innerHTML = `<span class="scene-name">${escapeHTML(name)}</span>${badge ? `<span class="scene-badge">${badge}</span>` : ""}`;
+        b.onclick = () => {
+          if (o.studio_mode) {
+            sendWS({ type: "obs", mode: isPvw ? "transition" : "preview_scene", arg: name });
+          } else {
+            sendWS({ type: "obs", mode: "scene", arg: name });
+          }
+        };
+        scEl.appendChild(b);
+      }
+    });
+
+    document.querySelectorAll('[data-obs="diag"]').forEach((el) => {
+      if (o.error && o.connected) {
+        el.hidden = false;
+        el.textContent = `OBS: ${o.error}`;
+      } else {
+        el.hidden = true;
+      }
+    });
   }
 
   function renderPhoneBattery(pb) {
@@ -359,57 +793,9 @@
     if (!el) return;
     if (pb && pb.available) {
       el.hidden = false;
-      el.textContent = `PHN ${pb.percent}%${pb.charging ? "+" : ""}`;
+      el.textContent = `PHONE ${pb.percent}%${pb.charging ? "+" : ""}`;
     } else {
       el.hidden = true;
-    }
-  }
-
-  function renderOBS(o) {
-    if (!o) return;
-    const badge = $("obs-conn-badge");
-    badge.textContent = o.connected ? "CONNECTED" : (o.process_running ? "STARTING" : "OFFLINE");
-    badge.classList.toggle("muted", !o.connected);
-
-    $("obs-fps-badge").textContent = o.connected ? `${o.fps || 0} FPS` : "-- FPS";
-    $("obs-cpu-badge").textContent = o.connected ? `CPU ${o.cpu || 0}%` : "CPU --%";
-
-    const launchBtn = $("btn-obs-launch");
-    launchBtn.textContent = o.process_running ? "STOP OBS" : "START OBS (TRAY)";
-    launchBtn.classList.toggle("chip-accent", !o.process_running);
-
-    $("btn-obs-vcam").classList.toggle("on", !!o.virtual_cam);
-    $("obs-vcam-sub").textContent = o.virtual_cam ? "ACTIVE" : "OFF";
-
-    $("btn-obs-rec").classList.toggle("rec", !!o.recording);
-    $("obs-rec-sub").textContent = o.recording ? (o.record_time || "REC") : "IDLE";
-
-    $("btn-obs-pause").classList.toggle("on", !!o.record_paused);
-    $("obs-pause-sub").textContent = o.record_paused ? "PAUSED" : (o.recording ? "ACTIVE" : "--");
-
-    $("btn-obs-stream").classList.toggle("rec", !!o.streaming);
-    $("obs-stream-sub").textContent = o.streaming ? (o.stream_time || "LIVE") : "OFFLINE";
-
-    $("obs-scene-current").textContent = o.current_scene || "--";
-    const obsSummary = o.recording ? "OBS REC" : (o.streaming ? "OBS LIVE" : (o.virtual_cam ? "OBS VCAM" : (o.connected ? "OBS ON" : "OBS OFF")));
-    if ($("hm-obs")) $("hm-obs").textContent = obsSummary;
-    if ($("st-obs")) $("st-obs").textContent = obsSummary;
-    const scEl = $("obs-scenes");
-    scEl.innerHTML = "";
-    for (const name of o.scenes || []) {
-      const b = document.createElement("button");
-      b.className = "scene-btn" + (name === o.current_scene ? " active" : "");
-      b.textContent = name;
-      b.onclick = () => sendWS({ type: "obs", mode: "scene", arg: name });
-      scEl.appendChild(b);
-    }
-
-    if (o.error) {
-      $("obs-diag").textContent = `OBS: ${o.error}`;
-    } else if (o.connected) {
-      $("obs-diag").textContent = `OBS WebSocket connected · Scene: ${o.current_scene || "--"} · Receivers: ${state.p2pReceivers || 0}`;
-    } else {
-      $("obs-diag").textContent = "OBS offline. Tap START OBS (TRAY) to launch with OmaWebDeck profile + Virtual Cam.";
     }
   }
 
@@ -417,7 +803,6 @@
     if (!t) return;
     state.telemetry = t;
 
-    // Top bar
     $("m-cpu").textContent = `CPU ${Math.round(t.cpu_percent)}%`;
     $("m-ram").textContent = `RAM ${Math.round(t.ram_percent)}%`;
     $("m-temp").textContent = t.temp_c > 0 ? `${Math.round(t.temp_c)}°C` : "--°C";
@@ -425,147 +810,114 @@
     const bat = $("m-bat");
     if (t.battery_pct >= 0) {
       bat.hidden = false;
-      const chg = t.battery_status === "Charging" ? "+" : "";
-      bat.textContent = `BAT ${t.battery_pct}%${chg}`;
+      bat.textContent = `BAT ${t.battery_pct}%${t.battery_status === "Charging" ? "+" : ""}`;
     } else {
       bat.hidden = true;
     }
 
-    // Sparkline history & Overview dashboard
     pushHist(state.hist.cpu, t.cpu_percent);
     pushHist(state.hist.ram, t.ram_percent);
     pushHist(state.hist.net, (t.net_rx_kbps || 0) + (t.net_tx_kbps || 0));
 
-    $("ov-cpu").textContent = `${t.cpu_percent.toFixed(1)}%`;
-    $("ov-temp").textContent = t.temp_c > 0 ? `TEMP ${t.temp_c.toFixed(1)}°C` : "TEMP --";
-    $("ov-load").textContent = `LOAD ${t.load_avg || "--"}`;
-    renderSpark("spark-cpu", state.hist.cpu, "--blue", 100);
-    renderSpark("spark-hm-cpu", state.hist.cpu, "--blue", 100);
+    updateDashboardData(t);
 
-    $("ov-ram").textContent = `${t.ram_percent.toFixed(1)}%`;
-    $("ov-ram-mb").textContent = `${(t.ram_used_mb / 1024).toFixed(1)} / ${(t.ram_total_mb / 1024).toFixed(1)} GB`;
-    $("ov-disk").textContent = `DISK ${t.disk_used_gb}/${t.disk_total_gb}G (${Math.round(t.disk_percent)}%)`;
-    $("ov-disk-bar").style.width = `${Math.min(100, Math.round(t.disk_percent))}%`;
-    renderSpark("spark-ram", state.hist.ram, "--magenta", 100);
-    renderSpark("spark-hm-ram", state.hist.ram, "--magenta", 100);
-
-    const netRate = `↓${fmtRate(t.net_rx_kbps || 0)} ↑${fmtRate(t.net_tx_kbps || 0)}`;
-    $("ov-net").textContent = netRate;
-    $("ov-host").textContent = t.hostname || "--";
-    $("ov-uptime").textContent = `UP ${t.uptime || "--"}`;
-    renderSpark("spark-net", state.hist.net, "--cyan", 0);
-    renderSpark("spark-hm-net", state.hist.net, "--cyan", 0);
-
-    // Compact HOME stats
-    if ($("hm-cpu")) {
-      $("hm-cpu").textContent = `${Math.round(t.cpu_percent)}%`;
-      $("hm-temp").textContent = t.temp_c > 0 ? `${Math.round(t.temp_c)}°C` : "--°C";
-      $("hm-ram").textContent = `${Math.round(t.ram_percent)}%`;
-      $("hm-ram-mb").textContent = `${(t.ram_used_mb / 1024).toFixed(1)}G`;
-      $("hm-disk").textContent = `DSK ${Math.round(t.disk_percent)}%`;
-      $("hm-net").textContent = netRate;
-      $("hm-uptime").textContent = `UP ${t.uptime || "--"}`;
-      $("hm-gpu").textContent = (t.gpu && t.gpu.available)
-        ? (t.gpu.sleeping ? "GPU D3" : `GPU ${Math.round(t.gpu.util_pct)}%`)
-        : "iGPU";
-    }
-
-    // GPU & Power
-    if (t.gpu && t.gpu.available) {
-      if (t.gpu.sleeping) {
-        $("ov-gpu-val").textContent = "D3COLD";
-        $("ov-gpu-name").textContent = t.gpu.name || "NVIDIA dGPU";
-        $("ov-gpu-vram").textContent = "Sleeping";
-      } else {
-        $("ov-gpu-val").textContent = `${Math.round(t.gpu.util_pct)}% · ${Math.round(t.gpu.temp_c)}°C`;
-        $("ov-gpu-name").textContent = t.gpu.name || "NVIDIA";
-        $("ov-gpu-vram").textContent = `${t.gpu.mem_used_mb} / ${t.gpu.mem_total_mb} MB`;
-      }
-    } else {
-      $("ov-gpu-val").textContent = "iGPU";
-      $("ov-gpu-name").textContent = "Integrated";
-      $("ov-gpu-vram").textContent = "Shared";
-    }
-    $("ov-bat").textContent = t.battery_pct >= 0 ? `${t.battery_pct}% (${t.battery_status || "AC"})` : "AC Power";
-    $("ov-kernel").textContent = t.kernel || "--";
-
-    // Top processes
-    const procEl = $("ov-procs");
-    procEl.innerHTML = "";
-    for (const p of t.top_procs || []) {
-      const row = document.createElement("div");
-      row.className = "proc-row";
-      row.innerHTML = `<span class="proc-name">${escapeHTML(p.name)}</span><span class="proc-cpu">${p.cpu.toFixed(1)}%</span><span class="proc-mem">${p.mem.toFixed(1)}%</span>`;
-      procEl.appendChild(row);
-    }
-
-    // Standby Clock strip
-    $("st-cpu").textContent = `CPU ${Math.round(t.cpu_percent)}%`;
-    $("st-ram").textContent = `RAM ${Math.round(t.ram_percent)}%`;
+    $("st-cpu").textContent = `${Math.round(t.cpu_percent)}%`;
+    $("st-ram").textContent = `${Math.round(t.ram_percent)}%`;
     $("st-temp").textContent = t.temp_c > 0 ? `${Math.round(t.temp_c)}°C` : "--°C";
+    if ($("st-net")) $("st-net").textContent = `↓${fmtRate(t.net_rx_kbps || 0)} ↑${fmtRate(t.net_tx_kbps || 0)}`;
+    if ($("st-up")) $("st-up").textContent = t.uptime || "--";
 
-    // Hyprland workspaces
     const wsStrip = $("ws-strip");
-    wsStrip.innerHTML = "";
+    const wsBar = $("ws-bar");
     if (t.hyprland && t.hyprland.available) {
+      if (wsBar) wsBar.hidden = false;
       $("st-ws").textContent = `WS ${t.hyprland.active_workspace}`;
-      const list = (t.hyprland.workspaces && t.hyprland.workspaces.length)
-        ? t.hyprland.workspaces
-        : [t.hyprland.active_workspace];
-      for (const id of list) {
-        const pill = document.createElement("button");
-        pill.className = "ws-pill" + (id === t.hyprland.active_workspace ? " active" : "");
-        pill.textContent = String(id);
-        pill.onclick = () => sendWS({ type: "workspace", value: id });
-        wsStrip.appendChild(pill);
+      const mons = t.hyprland.monitors;
+      const sig = mons && mons.length
+        ? mons.map((m) => `${m.name}:${m.focused ? 1 : 0}:${m.active_ws}:${(m.workspaces || []).join(",")}:${(m.empty_workspaces || []).join(",")}`).join("|")
+        : `g:${t.hyprland.active_workspace}:${(t.hyprland.workspaces || []).join(",")}`;
+
+      // Only rebuild DOM when workspace/monitor state actually changes (prevents dropped taps!)
+      if (wsStrip.dataset.sig !== sig) {
+        wsStrip.dataset.sig = sig;
+        wsStrip.innerHTML = "";
+        if (mons && mons.length) {
+          mons.forEach((m, mIdx) => {
+            if (mIdx > 0) {
+              const sep = document.createElement("span");
+              sep.className = "ws-sep";
+              wsStrip.appendChild(sep);
+            }
+            const tag = document.createElement("span");
+            tag.className = "ws-mon-tag" + (m.focused ? " focused" : "");
+            tag.textContent = m.name.replace(/-A-\d+$|-\d+$/, "");
+            wsStrip.appendChild(tag);
+
+            const emptySet = new Set(m.empty_workspaces || []);
+            const list = (m.workspaces && m.workspaces.length) ? m.workspaces : [m.active_ws];
+            for (const id of list) {
+              const pill = document.createElement("button");
+              const isFocusedWS = m.focused && id === m.active_ws;
+              const isMonActive = !m.focused && id === m.active_ws;
+              const isEmpty = emptySet.has(id);
+              pill.className = "ws-pill"
+                + (isFocusedWS ? " active" : (isMonActive ? " mon-active" : ""))
+                + (isEmpty ? " empty" : "");
+              pill.innerHTML = isEmpty ? `${id}<span class="ws-empty-dot">○</span>` : String(id);
+              pill.title = `${m.name} · WS ${id}${isEmpty ? " (empty)" : ""}`;
+              pill.onclick = () => sendWS({ type: "workspace", value: id, arg: m.name });
+              wsStrip.appendChild(pill);
+            }
+          });
+        } else {
+          const list = (t.hyprland.workspaces && t.hyprland.workspaces.length)
+            ? t.hyprland.workspaces
+            : [t.hyprland.active_workspace];
+          for (const id of list) {
+            const pill = document.createElement("button");
+            pill.className = "ws-pill" + (id === t.hyprland.active_workspace ? " active" : "");
+            pill.textContent = String(id);
+            pill.onclick = () => sendWS({ type: "workspace", value: id });
+            wsStrip.appendChild(pill);
+          }
+        }
       }
       $("active-win").textContent = t.hyprland.active_title || t.hyprland.active_class || "";
     }
 
-    // PipeWire Audio, MPRIS Media, Herdr & Phone Battery
-    renderAudio(t.audio);
-    renderMedia(t.media);
-    renderHerdr(t.herdr);
+    updateAllAudioUI(t.audio);
     renderPhoneBattery(t.phone_battery);
   }
 
-  // ---- Webcam Status & Safari WebRTC ----
+  // ---- Webcam Status & Local P2P WebRTC ----
   function renderWebcamStatus(st) {
-    if (!st) return;
-    state.webcam = st;
+    if (st) state.webcam = st;
     const pill = $("cam-pill");
     const rxCount = state.p2pReceivers || 0;
     const isLive = !!state.camRunning;
     pill.textContent = isLive ? `CAM LIVE (${rxCount})` : "CAM OFF";
     pill.classList.toggle("live", isLive);
+    if ($("st-cam")) $("st-cam").textContent = isLive ? `LIVE (${rxCount})` : "OFF";
 
     const port = (state.config && state.config.server && state.config.server.http_helper_port) || 8442;
     const rxUrl = `http://127.0.0.1:${port}/cam-receiver`;
-
-    $("cam-device-label").textContent = rxCount > 0
-      ? `${rxCount} OBS/PC receiver connected`
-      : `Open ${rxUrl} in OBS Browser Source`;
+    $("cam-device-label").textContent = rxCount > 0 ? `${rxCount} OBS/PC receiver connected` : `Open ${rxUrl} in OBS Browser Source`;
 
     let actualRes = $("cam-res").value;
     if (isLive && state.stream) {
       const tr = state.stream.getVideoTracks()[0];
       if (tr && tr.getSettings) {
         const s = tr.getSettings();
-        if (s.width && s.height) {
-          actualRes = `${s.width}×${s.height}${s.frameRate ? " @ " + Math.round(s.frameRate) + "fps" : ""}`;
-        }
+        if (s.width && s.height) actualRes = `${s.width}×${s.height}${s.frameRate ? " @ " + Math.round(s.frameRate) + "fps" : ""}`;
       }
     }
-
     const lines = [
       `MODE      : LOCAL P2P WebRTC (Safari ↔ OBS/Browser)`,
       `STATE     : ${isLive ? `LIVE · ACTUAL ${actualRes}` : "STANDBY"}`,
       `RECEIVERS : ${rxCount} connected`,
       `OBS URL   : ${rxUrl}`,
     ];
-    if (location.protocol !== "https:") {
-      lines.push("HTTPS     : Open /ca-setup to enable Safari camera over HTTPS");
-    }
+    if (location.protocol !== "https:") lines.push("HTTPS     : Open /ca-setup to enable Safari camera over HTTPS");
     $("cam-diag").textContent = lines.join("\n");
   }
 
@@ -586,9 +938,7 @@
       opt.textContent = d.label || `Camera ${idx + 1}`;
       sel.appendChild(opt);
     });
-    if (prev && cams.some((c) => c.deviceId === prev)) {
-      sel.value = prev;
-    }
+    if (prev && cams.some((c) => c.deviceId === prev)) sel.value = prev;
   }
 
   function preferH264(transceiver) {
@@ -597,13 +947,10 @@
     if (!caps || !caps.codecs) return;
     const h264 = caps.codecs.filter((c) => c.mimeType.toLowerCase() === "video/h264");
     const others = caps.codecs.filter((c) => c.mimeType.toLowerCase() !== "video/h264");
-    if (h264.length) {
-      transceiver.setCodecPreferences([...h264, ...others]);
-    }
+    if (h264.length) transceiver.setCodecPreferences([...h264, ...others]);
   }
 
-  // ---- Local P2P WebRTC Sender (VDO.Ninja architecture, 100% local LAN) ----
-  const p2pPeers = new Map(); // rxId -> { pc, sender }
+  const p2pPeers = new Map();
   let camWS = null;
 
   function sendCamTransform() {
@@ -633,16 +980,9 @@
     const [w, h] = $("cam-res").value.split("x").map(Number);
     const fps = Number($("cam-fps").value) || 30;
     const deviceId = $("cam-select").value;
-    const videoConstraints = {
-      width: { ideal: w },
-      height: { ideal: h },
-      frameRate: { ideal: fps, max: fps },
-    };
-    if (deviceId) {
-      videoConstraints.deviceId = { exact: deviceId };
-    } else {
-      videoConstraints.facingMode = { ideal: state.camFacing };
-    }
+    const videoConstraints = { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps, max: fps } };
+    if (deviceId) videoConstraints.deviceId = { exact: deviceId };
+    else videoConstraints.facingMode = { ideal: state.camFacing };
     return navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
   }
 
@@ -676,9 +1016,7 @@
       }
     };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-        p2pPeers.delete(rxId);
-      }
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") p2pPeers.delete(rxId);
     };
 
     p2pPeers.set(rxId, { pc, sender: transceiver.sender });
@@ -688,7 +1026,6 @@
     sendCamTransform();
   }
 
-  // Seamless mid-stream camera / lens / resolution switch via RTCRtpSender.replaceTrack()!
   async function switchCameraTrack() {
     if (!state.camRunning) return;
     try {
@@ -697,17 +1034,14 @@
       const oldStream = state.stream;
       state.stream = newStream;
       $("cam-preview").srcObject = newStream;
-
       for (const { sender } of p2pPeers.values()) {
         await sender.replaceTrack(newTrack);
         await applyBitrate(sender);
       }
-      if (oldStream) {
-        oldStream.getTracks().forEach((t) => t.stop());
-      }
+      if (oldStream) oldStream.getTracks().forEach((t) => t.stop());
       await scanLenses();
       applyCamPreviewTransform();
-      renderWebcamStatus(state.webcam || {});
+      renderWebcamStatus();
     } catch (err) {
       showToast("Switch error: " + (err.message || err));
     }
@@ -721,49 +1055,35 @@
     stopWebcam();
     await requestWakeLock();
     applyCamPreviewTransform();
-
     try {
       const stream = await acquireCameraStream();
       state.stream = stream;
-      $("vdo-frame").hidden = true;
-      $("cam-preview").hidden = false;
       $("cam-preview").srcObject = stream;
       $("cam-idle-msg").hidden = true;
-
       await scanLenses();
 
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       camWS = new WebSocket(`${proto}//${location.host}/api/cam-ws?role=sender`);
-      camWS.onopen = () => {
-        sendCamTransform();
-      };
+      camWS.onopen = () => sendCamTransform();
       camWS.onmessage = async (ev) => {
         let msg;
         try { msg = JSON.parse(ev.data); } catch { return; }
-        if (msg.type === "receiver_ready") {
-          await createOfferForReceiver(msg.from);
-        } else if (msg.type === "receiver_left") {
+        if (msg.type === "receiver_ready") await createOfferForReceiver(msg.from);
+        else if (msg.type === "receiver_left") {
           const entry = p2pPeers.get(msg.from);
-          if (entry) {
-            try { entry.pc.close(); } catch {}
-            p2pPeers.delete(msg.from);
-          }
+          if (entry) { try { entry.pc.close(); } catch {} p2pPeers.delete(msg.from); }
         } else if (msg.type === "answer") {
           const entry = p2pPeers.get(msg.from);
-          if (entry && msg.sdp) {
-            try { await entry.pc.setRemoteDescription(msg.sdp); } catch {}
-          }
+          if (entry && msg.sdp) { try { await entry.pc.setRemoteDescription(msg.sdp); } catch {} }
         } else if (msg.type === "ice") {
           const entry = p2pPeers.get(msg.from);
-          if (entry && msg.candidate) {
-            try { await entry.pc.addIceCandidate(msg.candidate); } catch {}
-          }
+          if (entry && msg.candidate) { try { await entry.pc.addIceCandidate(msg.candidate); } catch {} }
         }
       };
 
       state.camRunning = true;
       updateCamButton();
-      renderWebcamStatus(state.webcam || {});
+      renderWebcamStatus();
       showToast("P2P Webcam LIVE");
     } catch (err) {
       stopWebcam();
@@ -773,26 +1093,16 @@
 
   function stopWebcam() {
     state.camRunning = false;
-    if (camWS) {
-      try { camWS.close(); } catch {}
-      camWS = null;
-    }
-    for (const { pc } of p2pPeers.values()) {
-      try { pc.close(); } catch {}
-    }
+    if (camWS) { try { camWS.close(); } catch {} camWS = null; }
+    for (const { pc } of p2pPeers.values()) { try { pc.close(); } catch {} }
     p2pPeers.clear();
-    if (state.stream) {
-      state.stream.getTracks().forEach((t) => t.stop());
-      state.stream = null;
-    }
+    if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
     $("cam-preview").srcObject = null;
-    $("cam-preview").hidden = false;
-    $("vdo-frame").hidden = true;
     $("cam-idle-msg").hidden = false;
     $("cam-oled-cover").hidden = true;
     state.oledCover = false;
     updateCamButton();
-    renderWebcamStatus(state.webcam || {});
+    renderWebcamStatus();
   }
 
   function updateCamButton() {
@@ -815,14 +1125,8 @@
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${proto}//${location.host}/api/ws`);
     state.ws = ws;
-
-    ws.onopen = () => {
-      $("conn-dot").classList.add("ok");
-    };
-    ws.onclose = () => {
-      $("conn-dot").classList.remove("ok");
-      setTimeout(connectWS, 1500);
-    };
+    ws.onopen = () => $("conn-dot").classList.add("ok");
+    ws.onclose = () => { $("conn-dot").classList.remove("ok"); setTimeout(connectWS, 1500); };
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
@@ -832,15 +1136,18 @@
           state.presets = msg.data.presets || [];
           state.omarchyDetected = !!msg.data.omarchy_detected;
           state.p2pReceivers = (msg.data.cam_p2p && msg.data.cam_p2p.receivers) || 0;
+          state.obs = msg.data.obs;
           applyTheme(msg.data.theme);
+          renderDashboards();
           renderDeck();
           renderTelemetry(msg.data.telemetry);
           renderWebcamStatus(msg.data.webcam);
-          renderOBS(msg.data.obs);
+          updateOBSWidgets(msg.data.obs);
           updateCamButton();
           break;
         case "config":
           state.config = msg.data;
+          renderDashboards();
           renderDeck();
           renderThemeGrid();
           break;
@@ -851,13 +1158,13 @@
           renderTelemetry(msg.data);
           break;
         case "audio":
-          renderAudio(msg.data);
+          updateAllAudioUI(msg.data);
           break;
         case "media":
-          renderMedia(msg.data);
+          updateMediaWidgets(msg.data);
           break;
         case "obs":
-          renderOBS(msg.data);
+          updateOBSWidgets(msg.data);
           break;
         case "phone_battery":
           renderPhoneBattery(msg.data);
@@ -868,7 +1175,7 @@
         case "cam_p2p":
           state.p2pReceivers = (msg.data && msg.data.receivers) || 0;
           updateCamButton();
-          renderWebcamStatus(state.webcam || {});
+          renderWebcamStatus();
           break;
         case "toast":
           if (msg.data && msg.data.message) showToast(msg.data.message);
@@ -886,83 +1193,6 @@
     };
   });
 
-  let volDragging = false;
-  let lastVolSent = 0;
-  function setFaderUI(pct) {
-    const clamped = Math.min(100, Math.max(0, Math.round(pct)));
-    $("vol-fill").style.height = `${clamped}%`;
-    $("vol-thumb").style.bottom = `calc(${clamped}% - 4px)`;
-    $("vol-slider").setAttribute("aria-valuenow", String(clamped));
-    if ($("vol-fill-hm")) {
-      $("vol-fill-hm").style.height = `${clamped}%`;
-      $("vol-thumb-hm").style.bottom = `calc(${clamped}% - 4px)`;
-      $("vol-slider-hm").setAttribute("aria-valuenow", String(clamped));
-    }
-  }
-  function bindFader(elId, valId) {
-    const el = $(elId);
-    if (!el) return;
-    const handlePointer = (clientY, forceSend) => {
-      const rect = el.getBoundingClientRect();
-      if (!rect.height) return;
-      const ratio = (rect.bottom - clientY) / rect.height;
-      const val = Math.min(100, Math.max(0, Math.round(ratio * 100)));
-      setFaderUI(val);
-      $(valId).textContent = `${val}%`;
-      const now = Date.now();
-      if (forceSend || now - lastVolSent >= 45) {
-        lastVolSent = now;
-        sendWS({ type: "volume", node: "sink", value: val });
-      }
-    };
-    el.addEventListener("pointerdown", (e) => {
-      volDragging = true;
-      el.setPointerCapture(e.pointerId);
-      handlePointer(e.clientY, true);
-    });
-    el.addEventListener("pointermove", (e) => {
-      if (volDragging) handlePointer(e.clientY, false);
-    });
-    ["pointerup", "pointercancel"].forEach((ev) => {
-      el.addEventListener(ev, (e) => {
-        if (!volDragging) return;
-        handlePointer(e.clientY, true);
-        volDragging = false;
-      });
-    });
-  }
-  bindFader("vol-slider", "vol-val");
-  bindFader("vol-slider-hm", "vol-val-hm");
-
-  $("btn-mute-sink").onclick = () => sendWS({ type: "toggle_mute", node: "sink" });
-  $("btn-mute-mic").onclick = () => sendWS({ type: "toggle_mute", node: "mic" });
-  if ($("btn-mute-sink-hm")) $("btn-mute-sink-hm").onclick = () => sendWS({ type: "toggle_mute", node: "sink" });
-  if ($("btn-mute-mic-hm")) $("btn-mute-mic-hm").onclick = () => sendWS({ type: "toggle_mute", node: "mic" });
-
-  if ($("btn-hm-prev")) $("btn-hm-prev").onclick = () => sendWS({ type: "media", mode: "prev" });
-  if ($("btn-hm-play")) $("btn-hm-play").onclick = () => sendWS({ type: "media", mode: "play-pause" });
-  if ($("btn-hm-next")) $("btn-hm-next").onclick = () => sendWS({ type: "media", mode: "next" });
-
-  $("btn-obs-launch").onclick = () => sendWS({ type: "obs", mode: "toggle_obs" });
-  $("btn-obs-vcam").onclick = () => sendWS({ type: "obs", mode: "toggle_virtualcam" });
-  $("btn-obs-rec").onclick = () => sendWS({ type: "obs", mode: "toggle_record" });
-  $("btn-obs-pause").onclick = () => sendWS({ type: "obs", mode: "toggle_pause_record" });
-  $("btn-obs-stream").onclick = () => sendWS({ type: "obs", mode: "toggle_stream" });
-
-  // Report browser Battery API when supported (Android/Chrome; iOS uses USB ideviceinfo or /api/phone/battery)
-  if (navigator.getBattery) {
-    navigator.getBattery().then((bat) => {
-      const pushBat = () => sendWS({
-        type: "phone_battery",
-        value: Math.round(bat.level * 100),
-        charging: !!bat.charging,
-      });
-      pushBat();
-      bat.addEventListener("levelchange", pushBat);
-      bat.addEventListener("chargingchange", pushBat);
-    }).catch(() => {});
-  }
-
   $("btn-cam-toggle").onclick = () => (state.camRunning ? stopWebcam() : startWebcam());
   $("cam-select").onchange = () => { if (state.camRunning) switchCameraTrack(); };
   $("cam-res").onchange = () => { if (state.camRunning) switchCameraTrack(); };
@@ -974,18 +1204,9 @@
     applyCamPreviewTransform();
     if (state.camRunning) switchCameraTrack();
   };
-  $("btn-cam-mirror").onclick = () => {
-    state.camMirrorH = !state.camMirrorH;
-    applyCamPreviewTransform();
-  };
-  $("btn-cam-flipv").onclick = () => {
-    state.camFlipV = !state.camFlipV;
-    applyCamPreviewTransform();
-  };
-  $("btn-cam-rot").onclick = () => {
-    state.camRotate = (state.camRotate + 90) % 360;
-    applyCamPreviewTransform();
-  };
+  $("btn-cam-mirror").onclick = () => { state.camMirrorH = !state.camMirrorH; applyCamPreviewTransform(); };
+  $("btn-cam-flipv").onclick = () => { state.camFlipV = !state.camFlipV; applyCamPreviewTransform(); };
+  $("btn-cam-rot").onclick = () => { state.camRotate = (state.camRotate + 90) % 360; applyCamPreviewTransform(); };
   applyCamPreviewTransform();
 
   $("btn-cam-oled").onclick = () => {
@@ -993,23 +1214,19 @@
     state.oledCover = !state.oledCover;
     $("cam-oled-cover").hidden = !state.oledCover;
   };
-  $("cam-oled-cover").onclick = () => {
-    state.oledCover = false;
-    $("cam-oled-cover").hidden = true;
-  };
+  $("cam-oled-cover").onclick = () => { state.oledCover = false; $("cam-oled-cover").hidden = true; };
 
-  $("btn-oled-toggle").onclick = () => {
-    if (!state.config) return;
-    sendWS({ type: "set_theme", oled_black: !state.config.theme.oled_black });
-  };
-  $("btn-wakelock").onclick = () => requestWakeLock();
+  if (navigator.getBattery) {
+    navigator.getBattery().then((bat) => {
+      const pushBat = () => sendWS({ type: "phone_battery", value: Math.round(bat.level * 100), charging: !!bat.charging });
+      pushBat();
+      bat.addEventListener("levelchange", pushBat);
+      bat.addEventListener("chargingchange", pushBat);
+    }).catch(() => {});
+  }
 
   function escapeHTML(str) {
-    return String(str)
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+    return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   }
 
   connectWS();
