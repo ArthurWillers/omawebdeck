@@ -9,6 +9,7 @@
     telemetry: null,
     webcam: null,
     obs: null,
+    discord: null,
     activeDashId: null,
     activePageId: null,
     wakeLock: null,
@@ -20,6 +21,12 @@
     camFlipV: false,
     camRotate: 0,
     p2pReceivers: 0,
+    focusSec: 25 * 60,
+    focusRunning: false,
+    clkDim: false,
+    saverActive: false,
+    saverSynced: false,
+    saverGraceUntil: 0,
     hist: { cpu: [], ram: [], net: [] },
   };
 
@@ -57,6 +64,16 @@
   }
 
   // ---- Clock & Standby ----
+  function renderFocusTimer() {
+    const el = $("focus-time");
+    if (!el) return;
+    const m = String(Math.floor(state.focusSec / 60)).padStart(2, "0");
+    const s = String(state.focusSec % 60).padStart(2, "0");
+    el.textContent = `${m}:${s}`;
+    const pill = $("focus-pill");
+    if (pill) pill.classList.toggle("running", state.focusRunning);
+  }
+
   function updateClock() {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, "0");
@@ -65,14 +82,28 @@
     $("clock").textContent = `${hh}:${mm}`;
     $("standby-time").textContent = `${hh}:${mm}`;
     if ($("standby-secs")) $("standby-secs").textContent = ss;
+    if ($("standby-sec-fill")) $("standby-sec-fill").style.width = `${(now.getSeconds() / 60) * 100}%`;
     $("standby-date").textContent = now.toLocaleDateString(undefined, {
       weekday: "short",
       day: "2-digit",
       month: "short",
       year: "numeric",
     });
+
+    if (state.focusRunning) {
+      if (state.focusSec > 0) {
+        state.focusSec -= 1;
+        renderFocusTimer();
+        if (state.focusSec === 0) {
+          state.focusRunning = false;
+          renderFocusTimer();
+          showToast("Focus timer finished!");
+        }
+      }
+    }
   }
   updateClock();
+  renderFocusTimer();
   setInterval(updateClock, 1000);
 
   // Wire static Standby media buttons with SVG icons
@@ -535,6 +566,25 @@
           <div class="cam-diag" data-obs="diag" hidden></div>`;
         return wrap;
 
+      case "discord_voice":
+        wrap.className = "widget dc-widget";
+        wrap.innerHTML = `
+          <div class="w-head">
+            <span class="w-title">${escapeHTML(w.title || "DISCORD VOICE")}</span>
+            <div class="dc-controls">
+              <span class="chip" data-dc="chan">OFFLINE</span>
+              <button class="chip-btn" data-dc-act="toggle-mute" hidden>MUTE</button>
+              <button class="chip-btn" data-dc-act="toggle-deaf" hidden>DEAF</button>
+            </div>
+          </div>
+          <div class="dc-empty" data-dc="empty">Waiting for Discord...</div>
+          <div class="dc-members" data-dc="list" hidden></div>
+        `;
+        wrap.querySelectorAll("[data-dc-act]").forEach((btn) => {
+          btn.onclick = () => sendWS({ type: "discord", mode: btn.dataset.dcAct });
+        });
+        return wrap;
+
       default:
         wrap.className = "widget";
         wrap.innerHTML = `<div class="w-head"><span class="w-title">${escapeHTML(type.toUpperCase())}</span></div><div class="w-sub">Unknown widget</div>`;
@@ -822,16 +872,29 @@
     updateDashboardData(t);
 
     $("st-cpu").textContent = `${Math.round(t.cpu_percent)}%`;
+    if ($("st-cpu-pct")) $("st-cpu-pct").textContent = `${Math.round(t.cpu_percent)}%`;
+    if ($("st-cpu-bar")) $("st-cpu-bar").style.width = `${Math.min(100, Math.max(0, t.cpu_percent))}%`;
     $("st-ram").textContent = `${Math.round(t.ram_percent)}%`;
+    if ($("st-ram-bar")) $("st-ram-bar").style.width = `${Math.min(100, Math.max(0, t.ram_percent))}%`;
     $("st-temp").textContent = t.temp_c > 0 ? `${Math.round(t.temp_c)}°C` : "--°C";
     if ($("st-net")) $("st-net").textContent = `↓${fmtRate(t.net_rx_kbps || 0)} ↑${fmtRate(t.net_tx_kbps || 0)}`;
     if ($("st-up")) $("st-up").textContent = t.uptime || "--";
+    if ($("st-bat-row") && $("st-bat")) {
+      if (t.battery_pct >= 0) {
+        $("st-bat-row").hidden = false;
+        $("st-bat").textContent = `${t.battery_pct}%${t.battery_status === "Charging" ? "+" : ""}`;
+      } else {
+        $("st-bat-row").hidden = true;
+      }
+    }
+    syncScreensaverState(!!t.screensaver_active);
 
     const wsStrip = $("ws-strip");
     const wsBar = $("ws-bar");
     if (t.hyprland && t.hyprland.available) {
       if (wsBar) wsBar.hidden = false;
       $("st-ws").textContent = `WS ${t.hyprland.active_workspace}`;
+      if ($("st-win")) $("st-win").textContent = t.hyprland.active_title || t.hyprland.active_class || "--";
       const mons = t.hyprland.monitors;
       const sig = mons && mons.length
         ? mons.map((m) => `${m.name}:${m.focused ? 1 : 0}:${m.active_ws}:${(m.workspaces || []).join(",")}:${(m.empty_workspaces || []).join(",")}`).join("|")
@@ -1137,12 +1200,14 @@
           state.omarchyDetected = !!msg.data.omarchy_detected;
           state.p2pReceivers = (msg.data.cam_p2p && msg.data.cam_p2p.receivers) || 0;
           state.obs = msg.data.obs;
+          state.discord = msg.data.discord;
           applyTheme(msg.data.theme);
           renderDashboards();
           renderDeck();
           renderTelemetry(msg.data.telemetry);
           renderWebcamStatus(msg.data.webcam);
           updateOBSWidgets(msg.data.obs);
+          updateDiscordWidgets(msg.data.discord);
           updateCamButton();
           break;
         case "config":
@@ -1166,6 +1231,12 @@
         case "obs":
           updateOBSWidgets(msg.data);
           break;
+        case "discord":
+          updateDiscordWidgets(msg.data);
+          break;
+        case "screensaver":
+          syncScreensaverState(!!(msg.data && msg.data.active));
+          break;
         case "phone_battery":
           renderPhoneBattery(msg.data);
           break;
@@ -1184,14 +1255,85 @@
     };
   }
 
+  function switchView(target) {
+    document.querySelectorAll(".dock-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === target));
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${target}`));
+  }
+
   // ---- UI Events ----
   document.querySelectorAll(".dock-btn[data-view]").forEach((btn) => {
-    btn.onclick = () => {
-      const target = btn.dataset.view;
-      document.querySelectorAll(".dock-btn[data-view]").forEach((b) => b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${target}`));
-    };
+    btn.onclick = () => switchView(btn.dataset.view);
   });
+
+  document.querySelectorAll("#view-clock [data-jump]").forEach((el) => {
+    el.onclick = () => switchView(el.dataset.jump);
+  });
+
+  if ($("btn-focus-toggle")) {
+    $("btn-focus-toggle").onclick = () => {
+      if (state.focusSec <= 0) state.focusSec = 25 * 60;
+      state.focusRunning = !state.focusRunning;
+      renderFocusTimer();
+    };
+  }
+  if ($("btn-focus-reset")) {
+    $("btn-focus-reset").onclick = () => {
+      state.focusRunning = false;
+      state.focusSec = 25 * 60;
+      renderFocusTimer();
+    };
+  }
+  if ($("btn-clk-dim")) {
+    $("btn-clk-dim").onclick = () => {
+      state.clkDim = !state.clkDim;
+      $("standby-grid").classList.toggle("dimmed", state.clkDim);
+      $("btn-clk-dim").classList.toggle("chip-accent", state.clkDim);
+    };
+  }
+  if ($("btn-clk-saver")) {
+    $("btn-clk-saver").onclick = () => {
+      state.saverGraceUntil = Date.now() + 4500;
+      openScreensaver(true);
+      sendWS({ type: "screensaver", mode: "start" });
+    };
+  }
+  if ($("screensaver-overlay")) {
+    $("screensaver-overlay").onclick = () => {
+      const wasSynced = state.saverSynced;
+      closeScreensaver();
+      if (wasSynced) {
+        sendWS({ type: "screensaver", mode: "stop" });
+      }
+    };
+  }
+
+  // ---- Synced OLED Black Screensaver ----
+  function syncScreensaverState(pcActive) {
+    if (pcActive && !state.saverActive) {
+      openScreensaver(true);
+    } else if (!pcActive && state.saverActive && state.saverSynced) {
+      if (Date.now() < state.saverGraceUntil) return;
+      closeScreensaver();
+    } else if (pcActive && state.saverActive) {
+      state.saverSynced = true;
+    }
+  }
+
+  function openScreensaver(synced) {
+    const overlay = $("screensaver-overlay");
+    if (!overlay) return;
+    state.saverActive = true;
+    state.saverSynced = !!synced;
+    overlay.hidden = false;
+  }
+
+  function closeScreensaver() {
+    const overlay = $("screensaver-overlay");
+    state.saverActive = false;
+    state.saverSynced = false;
+    state.saverGraceUntil = 0;
+    if (overlay) overlay.hidden = true;
+  }
 
   $("btn-cam-toggle").onclick = () => (state.camRunning ? stopWebcam() : startWebcam());
   $("cam-select").onchange = () => { if (state.camRunning) switchCameraTrack(); };
@@ -1223,6 +1365,105 @@
       bat.addEventListener("levelchange", pushBat);
       bat.addEventListener("chargingchange", pushBat);
     }).catch(() => {});
+  }
+
+  function updateDiscordWidgets(dc) {
+    if (dc) state.discord = dc;
+    const d = state.discord;
+    document.querySelectorAll(".dc-widget").forEach((w) => {
+      const chanEl = w.querySelector('[data-dc="chan"]');
+      const emptyEl = w.querySelector('[data-dc="empty"]');
+      const listEl = w.querySelector('[data-dc="list"]');
+      const muteBtn = w.querySelector('[data-dc-act="toggle-mute"]');
+      const deafBtn = w.querySelector('[data-dc-act="toggle-deaf"]');
+      if (!chanEl || !emptyEl || !listEl) return;
+
+      if (!d || !d.configured) {
+        chanEl.textContent = "SETUP";
+        chanEl.className = "chip";
+        emptyEl.hidden = false;
+        emptyEl.textContent = "Add [discord] enabled=true, client_id & client_secret in config.toml";
+        listEl.hidden = true;
+        if (muteBtn) muteBtn.hidden = true;
+        if (deafBtn) deafBtn.hidden = true;
+        return;
+      }
+
+      if (!d.running) {
+        chanEl.textContent = "OFFLINE";
+        chanEl.className = "chip";
+        emptyEl.hidden = false;
+        emptyEl.textContent = "Discord Desktop is not running";
+        listEl.hidden = true;
+        if (muteBtn) muteBtn.hidden = true;
+        if (deafBtn) deafBtn.hidden = true;
+        return;
+      }
+
+      if (!d.connected) {
+        chanEl.textContent = "AUTH";
+        chanEl.className = "chip";
+        emptyEl.hidden = false;
+        emptyEl.textContent = d.error || "Connecting to Discord RPC...";
+        listEl.hidden = true;
+        if (muteBtn) muteBtn.hidden = true;
+        if (deafBtn) deafBtn.hidden = true;
+        return;
+      }
+
+      if (muteBtn) {
+        muteBtn.hidden = false;
+        muteBtn.classList.toggle("chip-danger", !!d.self_mute);
+        muteBtn.textContent = d.self_mute ? "MUTED" : "MUTE";
+      }
+      if (deafBtn) {
+        deafBtn.hidden = false;
+        deafBtn.classList.toggle("chip-danger", !!d.self_deaf);
+        deafBtn.textContent = d.self_deaf ? "DEAFENED" : "DEAF";
+      }
+
+      if (!d.channel_id) {
+        chanEl.textContent = "IDLE";
+        chanEl.className = "chip";
+        emptyEl.hidden = false;
+        emptyEl.textContent = "Connected · Join a voice channel to see call members";
+        listEl.hidden = true;
+        return;
+      }
+
+      chanEl.textContent = d.channel_name || "VOICE";
+      chanEl.className = "chip chip-accent";
+
+      const members = d.members || [];
+      if (!members.length) {
+        emptyEl.hidden = false;
+        emptyEl.textContent = "In voice channel (no participants yet)";
+        listEl.hidden = true;
+        return;
+      }
+
+      emptyEl.hidden = true;
+      listEl.hidden = false;
+      listEl.innerHTML = members
+        .map((m) => {
+          const initials = escapeHTML((m.nick || m.username || "?").slice(0, 2).toUpperCase());
+          const avatarHTML = m.avatar
+            ? `<img class="dc-avatar" src="${escapeHTML(m.avatar)}" alt="" loading="lazy">`
+            : `<span class="dc-avatar dc-initials">${initials}</span>`;
+          const flags = [];
+          if (m.deaf) flags.push("DEAF");
+          else if (m.mute) flags.push("MUTE");
+          const flagHTML = flags.length ? `<span class="dc-flag">${flags.join(" ")}</span>` : "";
+          return `
+            <div class="dc-member${m.speaking ? " speaking" : ""}${m.mute || m.deaf ? " muted" : ""}">
+              <div class="dc-avatar-wrap">${avatarHTML}</div>
+              <span class="dc-name">${escapeHTML(m.nick || m.username)}</span>
+              ${flagHTML}
+            </div>
+          `;
+        })
+        .join("");
+    });
   }
 
   function escapeHTML(str) {

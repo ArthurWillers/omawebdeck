@@ -14,11 +14,18 @@ import (
 
 // Config holds all OmaWebDeck runtime, dashboard, and deck settings.
 type Config struct {
-	Server     ServerConfig `toml:"server" json:"server"`
-	Theme      ThemeConfig  `toml:"theme" json:"theme"`
-	Webcam     WebcamConfig `toml:"webcam" json:"webcam"`
-	Dashboards []Dashboard  `toml:"dashboards" json:"dashboards"`
-	Pages      []Page       `toml:"pages" json:"pages"`
+	Server     ServerConfig  `toml:"server" json:"server"`
+	Theme      ThemeConfig   `toml:"theme" json:"theme"`
+	Webcam     WebcamConfig  `toml:"webcam" json:"webcam"`
+	Discord    DiscordConfig `toml:"discord" json:"discord"`
+	Dashboards []Dashboard   `toml:"dashboards" json:"dashboards"`
+	Pages      []Page        `toml:"pages" json:"pages"`
+}
+
+type DiscordConfig struct {
+	Enabled      bool   `toml:"enabled" json:"enabled"`
+	ClientID     string `toml:"client_id" json:"client_id"`
+	ClientSecret string `toml:"client_secret" json:"client_secret"`
 }
 
 type ServerConfig struct {

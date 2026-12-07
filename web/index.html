@@ -130,12 +130,25 @@
 
       <!-- VIEW 4: CLOCK / DESK STANDBY -->
       <section id="view-clock" class="view">
-        <div class="standby-grid">
+        <div class="standby-grid" id="standby-grid">
           <div class="standby-hero">
-            <div class="standby-date" id="standby-date">---</div>
-            <div class="standby-clock-row">
-              <span class="standby-time" id="standby-time">00:00</span>
-              <span class="standby-secs" id="standby-secs">00</span>
+            <div class="standby-top-row">
+              <div class="standby-date" id="standby-date">---</div>
+              <div class="standby-tools">
+                <div class="focus-pill" id="focus-pill">
+                  <button id="btn-focus-toggle" class="focus-btn" title="Start / Pause Focus Timer">FOCUS <b id="focus-time">25:00</b></button>
+                  <button id="btn-focus-reset" class="focus-reset" title="Reset Timer">↺</button>
+                </div>
+                <button id="btn-clk-dim" class="chip-btn" title="Toggle OLED Dim Mode">DIM</button>
+                <button id="btn-clk-saver" class="chip-btn" title="Launch Synced Screensaver">SAVER</button>
+              </div>
+            </div>
+            <div class="standby-clock-wrap">
+              <div class="standby-clock-row">
+                <span class="standby-time" id="standby-time">00:00</span>
+                <span class="standby-secs" id="standby-secs">00</span>
+              </div>
+              <div class="standby-sec-track"><div class="standby-sec-fill" id="standby-sec-fill"></div></div>
             </div>
             <div class="standby-media">
               <div class="standby-media-info">
@@ -154,17 +167,22 @@
           <div class="standby-side">
             <div class="widget w-cpu">
               <div class="w-head"><span class="w-title">SYSTEM</span><span class="w-val" id="st-cpu">CPU --%</span></div>
+              <div class="standby-bars">
+                <div class="sb-row"><span>CPU</span><div class="sb-track"><div class="sb-fill sb-cpu" id="st-cpu-bar"></div></div><b id="st-cpu-pct">--%</b></div>
+                <div class="sb-row"><span>RAM</span><div class="sb-track"><div class="sb-fill sb-ram" id="st-ram-bar"></div></div><b id="st-ram">--%</b></div>
+              </div>
               <div class="kv-list">
-                <div class="kv"><span>MEMORY</span><b id="st-ram">--%</b></div>
                 <div class="kv"><span>TEMP</span><b id="st-temp">--°C</b></div>
                 <div class="kv"><span>NET</span><b id="st-net">↓0 ↑0</b></div>
+                <div class="kv" id="st-bat-row" hidden><span>BATTERY</span><b id="st-bat">--%</b></div>
               </div>
             </div>
             <div class="widget w-gpu">
               <div class="w-head"><span class="w-title">SESSION</span><span class="w-val" id="st-ws">WS --</span></div>
               <div class="kv-list">
-                <div class="kv"><span>OBS</span><b id="st-obs">OBS OFF</b></div>
-                <div class="kv"><span>CAM</span><b id="st-cam">OFF</b></div>
+                <div class="kv"><span>WIN</span><b id="st-win" class="st-win">--</b></div>
+                <div class="kv"><span>OBS</span><b id="st-obs" class="st-jump" data-jump="dash">OBS OFF</b></div>
+                <div class="kv"><span>CAM</span><b id="st-cam" class="st-jump" data-jump="cam">OFF</b></div>
                 <div class="kv"><span>UPTIME</span><b id="st-up">--</b></div>
               </div>
             </div>
@@ -189,6 +207,7 @@
     </nav>
 
     <div id="toast" class="toast" hidden></div>
+    <div id="screensaver-overlay" class="saver-overlay" hidden></div>
     <video id="nosleep-video" src="/nosleep.mp4" playsinline webkit-playsinline muted loop preload="auto" style="position:fixed;bottom:1px;right:1px;width:2px;height:2px;opacity:0.02;pointer-events:none;z-index:1;"></video>
   </div>
 

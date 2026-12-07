@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/avw/omawebdeck/internal/config"
+	"github.com/avw/omawebdeck/internal/discord"
 	"github.com/avw/omawebdeck/internal/obs"
 	"github.com/avw/omawebdeck/internal/system"
 	"github.com/avw/omawebdeck/internal/theme"
@@ -37,6 +38,7 @@ type Server struct {
 	collector *system.Collector
 	webcam    *webcam.Manager
 	obs       *obs.Manager
+	discord   *discord.Manager
 	camHub    *camHub
 
 	upgrader websocket.Upgrader
@@ -76,6 +78,7 @@ func New(cfgStore *config.Store, bundle *tlsutil.Bundle, themes *theme.Manager, 
 		collector: system.NewCollector(),
 		webcam:    cam,
 		obs:       obs.NewManager(),
+		discord:   discord.NewManager(cfgStore),
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool { return true },
 		},
@@ -88,6 +91,9 @@ func New(cfgStore *config.Store, bundle *tlsutil.Bundle, themes *theme.Manager, 
 	})
 	cam.OnChange(func(st webcam.Status) {
 		s.Broadcast("webcam", st)
+	})
+	s.discord.OnChange(func(st discord.Status) {
+		s.Broadcast("discord", st)
 	})
 	s.camHub = newCamHub(func(senderLive bool, receivers int) {
 		s.Broadcast("cam_p2p", map[string]any{
@@ -121,6 +127,7 @@ func (s *Server) Run(ctx context.Context) error {
 	// Start background telemetry broadcaster + non-blocking volume worker
 	go s.telemetryLoop(ctx)
 	go s.volumeLoop(ctx)
+	go s.discord.Run(ctx)
 
 	// Start plain HTTP server (serves full deck + CA helper at /ca-setup so iPhones work instantly without TLS friction)
 	if cfg.HTTPHelperPort > 0 {
@@ -476,6 +483,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		"telemetry":        s.collector.Collect(),
 		"webcam":           s.webcam.Status(),
 		"obs":              s.obs.Status(),
+		"discord":          s.discord.Status(),
 		"cam_p2p":          map[string]any{"live": p2pLive, "receivers": p2pRx},
 	})
 
@@ -565,6 +573,30 @@ func (s *Server) handleWSCommand(client *wsClient, cmd wsCommand) {
 			}
 			time.Sleep(250 * time.Millisecond)
 			s.Broadcast("obs", s.obs.Status())
+		}()
+
+	case "discord":
+		go func() {
+			var err error
+			switch cmd.Mode {
+			case "toggle-mute":
+				err = s.discord.ToggleMute()
+			case "toggle-deaf":
+				err = s.discord.ToggleDeaf()
+			}
+			if err != nil {
+				s.sendTo(client, "toast", map[string]any{"ok": false, "message": err.Error()})
+			}
+		}()
+
+	case "screensaver":
+		go func() {
+			active, err := system.SetScreensaver(cmd.Mode)
+			if err != nil {
+				s.sendTo(client, "toast", map[string]any{"ok": false, "message": err.Error()})
+				return
+			}
+			s.Broadcast("screensaver", map[string]any{"active": active})
 		}()
 
 	case "phone_battery":

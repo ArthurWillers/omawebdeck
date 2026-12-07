@@ -1487,3 +1487,286 @@ code {
 .resize-handle:hover {
   opacity: 1;
 }
+
+/* Enhanced CLK Standby View */
+.standby-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.standby-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.focus-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  background: var(--bg-light);
+}
+
+.focus-btn,
+.focus-reset {
+  background: transparent;
+  border: 0;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+
+.focus-btn b {
+  color: var(--fg);
+  font-weight: 700;
+  margin-left: 3px;
+}
+
+.focus-pill.running {
+  border-color: var(--accent);
+}
+
+.focus-pill.running .focus-btn b {
+  color: var(--accent);
+}
+
+.focus-reset {
+  border-left: 1px solid var(--border);
+  padding: 4px 6px;
+}
+
+.standby-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.standby-sec-track {
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.standby-sec-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  transition: width 0.25s linear;
+}
+
+.standby-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.sb-row {
+  display: grid;
+  grid-template-columns: 30px 1fr 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--fg-dim);
+}
+
+.sb-row b {
+  text-align: right;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.sb-track {
+  height: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.sb-fill {
+  height: 100%;
+  width: 0%;
+  transition: width 0.35s ease;
+}
+
+.sb-cpu {
+  background: var(--accent);
+}
+
+.sb-ram {
+  background: var(--cyan);
+}
+
+.st-win {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.st-jump {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: right;
+}
+
+.st-jump:hover {
+  text-decoration: underline;
+}
+
+/* OLED Dim Nightstand Mode */
+.standby-grid.dimmed .standby-hero {
+  background: #000;
+  border-color: #16161e;
+  border-top-color: #24283b;
+}
+
+.standby-grid.dimmed .standby-time {
+  color: var(--fg-dim);
+  opacity: 0.78;
+}
+
+.standby-grid.dimmed .standby-sec-track,
+.standby-grid.dimmed .standby-side,
+.standby-grid.dimmed .standby-media {
+  opacity: 0.45;
+}
+
+/* Discord Voice Widget */
+.dc-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dc-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.dc-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11px;
+  color: var(--fg-dim);
+  padding: 12px;
+  border: 1px dashed var(--border);
+}
+
+.dc-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.dc-member {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--bg-darker);
+  border: 1px solid var(--border);
+  min-width: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.dc-member.speaking {
+  border-color: var(--green);
+  box-shadow: inset 2px 0 0 var(--green);
+}
+
+.dc-member.muted {
+  opacity: 0.72;
+}
+
+.dc-avatar-wrap {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-light);
+}
+
+.dc-member.speaking .dc-avatar-wrap {
+  border-color: var(--green);
+}
+
+.dc-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dc-initials {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.dc-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.dc-member.speaking .dc-name {
+  color: var(--green);
+}
+
+.dc-flag {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border: 1px solid var(--red);
+  color: var(--red);
+  flex-shrink: 0;
+}
+
+.chip-danger {
+  border-color: var(--red) !important;
+  color: var(--red) !important;
+}
+
+/* Synced OLED Black Screensaver Overlay */
+.saver-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: #000;
+  cursor: pointer;
+}
+
+.saver-overlay[hidden] {
+  display: none;
+}

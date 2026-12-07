@@ -55,8 +55,9 @@ type Telemetry struct {
 	TopProcs      []ProcessInfo `json:"top_procs"`
 	Hyprland      HyprlandState `json:"hyprland"`
 	Audio         AudioState    `json:"audio"`
-	Media         MediaState    `json:"media"`
-	PhoneBattery  PhoneBattery  `json:"phone_battery"`
+	Media             MediaState    `json:"media"`
+	PhoneBattery      PhoneBattery `json:"phone_battery"`
+	ScreensaverActive bool         `json:"screensaver_active"`
 }
 
 type Collector struct {
@@ -91,47 +92,50 @@ func (c *Collector) Collect() Telemetry {
 	batPct, batStatus := readBattery()
 
 	var (
-		gpu   GPUState
-		procs []ProcessInfo
-		hypr  HyprlandState
-		audio AudioState
-		media MediaState
-		phone PhoneBattery
-		wg    sync.WaitGroup
+		gpu         GPUState
+		procs       []ProcessInfo
+		hypr        HyprlandState
+		audio       AudioState
+		media       MediaState
+		phone       PhoneBattery
+		screensaver bool
+		wg          sync.WaitGroup
 	)
-	wg.Add(6)
+	wg.Add(7)
 	go func() { defer wg.Done(); gpu = readGPU() }()
 	go func() { defer wg.Done(); procs = readTopProcs(5) }()
 	go func() { defer wg.Done(); hypr = ReadHyprlandState() }()
 	go func() { defer wg.Done(); audio = ReadAudioState() }()
 	go func() { defer wg.Done(); media = ReadMediaState() }()
 	go func() { defer wg.Done(); phone = ReadPhoneBattery() }()
+	go func() { defer wg.Done(); screensaver = ReadScreensaverActive() }()
 	wg.Wait()
 
 	return Telemetry{
-		OS:            runtime.GOOS,
-		Hostname:      c.hostname,
-		Kernel:        c.kernel,
-		Uptime:        readUptime(),
-		LoadAvg:       readLoadAvg(),
-		CPUPercent:    c.readCPU(),
-		RAMUsedMB:     usedMB,
-		RAMTotalMB:    totalMB,
-		RAMPercent:    ramPct,
-		DiskUsedGB:    diskUsed,
-		DiskTotalGB:   diskTot,
-		DiskPercent:   diskPct,
-		NetRxKBps:     rxKBps,
-		NetTxKBps:     txKBps,
-		TempC:         readTempC(),
-		BatteryPct:    batPct,
-		BatteryStatus: batStatus,
-		GPU:           gpu,
-		TopProcs:      procs,
-		Hyprland:      hypr,
-		Audio:         audio,
-		Media:         media,
-		PhoneBattery:  phone,
+		OS:                runtime.GOOS,
+		Hostname:          c.hostname,
+		Kernel:            c.kernel,
+		Uptime:            readUptime(),
+		LoadAvg:           readLoadAvg(),
+		CPUPercent:        c.readCPU(),
+		RAMUsedMB:         usedMB,
+		RAMTotalMB:        totalMB,
+		RAMPercent:        ramPct,
+		DiskUsedGB:        diskUsed,
+		DiskTotalGB:       diskTot,
+		DiskPercent:       diskPct,
+		NetRxKBps:         rxKBps,
+		NetTxKBps:         txKBps,
+		TempC:             readTempC(),
+		BatteryPct:        batPct,
+		BatteryStatus:     batStatus,
+		GPU:               gpu,
+		TopProcs:          procs,
+		Hyprland:          hypr,
+		Audio:             audio,
+		Media:             media,
+		PhoneBattery:      phone,
+		ScreensaverActive: screensaver,
 	}
 }
 
