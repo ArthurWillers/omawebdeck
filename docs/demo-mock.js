@@ -1,4 +1,5 @@
 (() => {
+  window.OMAWEBDECK_DEMO = true;
   // Interactive client-side simulation for the OmaWebDeck static demo (GitHub Pages).
   const PRESETS = {
     kanagawa: {
@@ -76,20 +77,51 @@
         ],
       },
       {
-        id: "obs", title: "OBS & VOICE", columns: 3,
+        id: "streaming", title: "STREAMING", columns: 12, rows: 6,
         widgets: [
-          { type: "obs_controls" },
-          { type: "obs_scenes" },
-          { type: "discord" },
+          { type: "summary", x: 1, y: 1, w: 12, h: 1 },
+          { type: "obs_controls", x: 1, y: 2, w: 5, h: 5 },
+          { type: "obs_scenes", x: 6, y: 2, w: 4, h: 3 },
+          { type: "discord_voice", x: 10, y: 2, w: 3, h: 3 },
+          { type: "media", x: 6, y: 5, w: 7, h: 2 },
+        ],
+      },
+      {
+        id: "meeting", title: "MEETING", columns: 12, rows: 6,
+        widgets: [
+          { type: "summary", x: 1, y: 1, w: 12, h: 1 },
+          { type: "discord_voice", x: 1, y: 2, w: 6, h: 3 },
+          { type: "deck_quick", deck_id: "deck", x: 7, y: 2, w: 6, h: 5 },
+          { type: "clock", x: 1, y: 5, w: 6, h: 2 },
+        ],
+      },
+      {
+        id: "focus", title: "FOCUS", columns: 12, rows: 6,
+        widgets: [
+          { type: "pomodoro", x: 1, y: 1, w: 6, h: 4 },
+          { type: "media", x: 7, y: 1, w: 6, h: 4 },
+          { type: "clock", x: 1, y: 5, w: 6, h: 2 },
+          { type: "cpu", x: 7, y: 5, w: 6, h: 2 },
+        ],
+      },
+      {
+        id: "night", title: "NIGHT", columns: 12, rows: 6,
+        widgets: [
+          { type: "clock", x: 1, y: 1, w: 8, h: 4 },
+          { type: "phone_battery", x: 9, y: 1, w: 4, h: 4 },
+          { type: "summary", x: 1, y: 5, w: 12, h: 2 },
         ],
       },
       {
         id: "sys", title: "SYS", columns: 3,
         widgets: [
           { type: "cpu" }, { type: "ram" }, { type: "net" },
-          { type: "gpu" }, { type: "procs" }, { type: "host" },
+          { type: "disks" }, { type: "procs" }, { type: "host" },
         ],
       },
+    ],
+    rules: [
+      { id: "obs-live", name: "OBS Live", trigger: "obs_live", target_type: "dashboard", target_id: "streaming", enabled: true, priority: 10 },
     ],
     pages: [
       {

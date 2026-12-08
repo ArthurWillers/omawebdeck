@@ -37,25 +37,79 @@
   ];
 
   const WIDGET_CATALOG = [
+    { type: "summary", label: "STATUS SUMMARY", desc: "1-line context bar", w: 12, h: 1 },
     { type: "cpu", label: "CPU LOAD", desc: "Sparkline + Temp" },
     { type: "ram", label: "MEMORY & DISK", desc: "Sparkline + Disk bar" },
     { type: "net", label: "NETWORK", desc: "RX/TX Sparkline" },
     { type: "gpu", label: "GPU & POWER", desc: "dGPU / Battery" },
     { type: "procs", label: "TOP PROCESSES", desc: "CPU / MEM list" },
+    { type: "disks", label: "STORAGE DISKS", desc: "Disk usage + bar" },
     { type: "host", label: "HOST & OBS", desc: "Kernel / Uptime / OBS" },
+    { type: "clock", label: "DESK CLOCK", desc: "Large clock + date" },
+    { type: "pomodoro", label: "FOCUS TIMER", desc: "Pomodoro ring + ctrls" },
+    { type: "phone_battery", label: "PHONE BATTERY", desc: "iPhone % + charging" },
     { type: "media", label: "NOW PLAYING", desc: "MPRIS Player" },
     { type: "deck_quick", label: "QUICK DECK", desc: "Buttons + Volume", w: 2, h: 2 },
     { type: "obs_controls", label: "OBS CONTROLS", desc: "VCam / Rec / Stream" },
     { type: "obs_scenes", label: "OBS SCENES", desc: "Scene switcher" },
+    { type: "discord_voice", label: "DISCORD VOICE", desc: "Voice call + mute" },
   ];
+
+  const PAGE_TEMPLATES = {
+    streaming: {
+      id: "streaming", title: "STREAMING", columns: 12, rows: 6,
+      widgets: [
+        { type: "summary", x: 1, y: 1, w: 12, h: 1 },
+        { type: "obs_controls", x: 1, y: 2, w: 5, h: 5 },
+        { type: "obs_scenes", x: 6, y: 2, w: 4, h: 3 },
+        { type: "discord_voice", x: 10, y: 2, w: 3, h: 3 },
+        { type: "media", x: 6, y: 5, w: 7, h: 2 },
+      ],
+    },
+    meeting: {
+      id: "meeting", title: "MEETING", columns: 12, rows: 6,
+      widgets: [
+        { type: "summary", x: 1, y: 1, w: 12, h: 1 },
+        { type: "discord_voice", x: 1, y: 2, w: 6, h: 3 },
+        { type: "deck_quick", deck_id: "deck", x: 7, y: 2, w: 6, h: 5 },
+        { type: "clock", x: 1, y: 5, w: 6, h: 2 },
+      ],
+    },
+    focus: {
+      id: "focus", title: "FOCUS", columns: 12, rows: 6,
+      widgets: [
+        { type: "pomodoro", x: 1, y: 1, w: 6, h: 4 },
+        { type: "media", x: 7, y: 1, w: 6, h: 4 },
+        { type: "clock", x: 1, y: 5, w: 6, h: 2 },
+        { type: "cpu", x: 7, y: 5, w: 6, h: 2 },
+      ],
+    },
+    night: {
+      id: "night", title: "NIGHT", columns: 12, rows: 6,
+      widgets: [
+        { type: "clock", x: 1, y: 1, w: 8, h: 4 },
+        { type: "phone_battery", x: 9, y: 1, w: 4, h: 4 },
+        { type: "summary", x: 1, y: 5, w: 12, h: 2 },
+      ],
+    },
+  };
 
   const state = {
     cfg: null,
+    origJSON: "",
+    dirty: false,
+    portrait: false,
     dashIdx: 0,
     widgetIdx: -1,
     pageIdx: 0,
     tileIdx: -1,
   };
+
+  function markDirty(isDirty = true) {
+    state.dirty = isDirty;
+    if ($("btn-save-dash")) $("btn-save-dash").disabled = !isDirty;
+    if ($("btn-revert-dash")) $("btn-revert-dash").disabled = !isDirty;
+  }
 
   function applyTheme(pal) {
     if (!pal) return;
@@ -216,7 +270,11 @@
   function renderWidgetCatalog() {
     const el = $("ed-widget-catalog");
     el.innerHTML = "";
+    const q = ($("ed-widget-search") ? $("ed-widget-search").value : "").trim().toLowerCase();
     WIDGET_CATALOG.forEach((item, catIdx) => {
+      if (q && !item.label.toLowerCase().includes(q) && !item.type.toLowerCase().includes(q) && !(item.desc || "").toLowerCase().includes(q)) {
+        return;
+      }
       const b = document.createElement("button");
       b.className = "cat-item";
       b.draggable = true;
@@ -227,6 +285,9 @@
       b.onclick = () => addWidgetFromCatalog(item);
       el.appendChild(b);
     });
+  }
+  if ($("ed-widget-search")) {
+    $("ed-widget-search").oninput = renderWidgetCatalog;
   }
 
   function addWidgetFromCatalog(item, pos) {
@@ -248,6 +309,7 @@
 
   function renderDashEditor() {
     if (!state.cfg) return;
+    if (state.origJSON) markDirty(JSON.stringify(state.cfg) !== state.origJSON);
     const dashes = state.cfg.dashboards || [];
     const list = $("ed-dashes");
     list.innerHTML = "";
@@ -437,8 +499,58 @@
       if (!d || state.widgetIdx < 0) return;
       d.widgets.splice(state.widgetIdx, 1);
       state.widgetIdx = -1;
+      markDirty(true);
       renderDashEditor();
     };
+    if ($("btn-w-dup")) {
+      $("btn-w-dup").onclick = () => {
+        const d = currentDash();
+        if (!d || state.widgetIdx < 0) return;
+        const copy = JSON.parse(JSON.stringify(d.widgets[state.widgetIdx]));
+        d.widgets.push(copy);
+        state.widgetIdx = d.widgets.length - 1;
+        markDirty(true);
+        renderDashEditor();
+      };
+    }
+    if ($("btn-add-dash-template")) {
+      $("btn-add-dash-template").onclick = () => {
+        const key = $("ed-dash-template").value;
+        const tpl = PAGE_TEMPLATES[key];
+        if (!tpl || !state.cfg) return;
+        const copy = JSON.parse(JSON.stringify(tpl));
+        copy.id = key + "_" + Date.now().toString(36).slice(-3);
+        state.cfg.dashboards.push(copy);
+        state.dashIdx = state.cfg.dashboards.length - 1;
+        state.widgetIdx = -1;
+        markDirty(true);
+        renderDashEditor();
+      };
+    }
+    if ($("btn-dash-orient")) {
+      $("btn-dash-orient").onclick = () => {
+        state.portrait = !state.portrait;
+        $("btn-dash-orient").textContent = state.portrait ? "PORTRAIT" : "LANDSCAPE";
+        const frame = document.querySelector(".phone-frame");
+        if (frame) frame.style.maxWidth = state.portrait ? "420px" : "";
+      };
+    }
+    if ($("btn-revert-dash")) {
+      $("btn-revert-dash").onclick = () => {
+        if (!state.origJSON) return;
+        state.cfg = JSON.parse(state.origJSON);
+        state.widgetIdx = -1;
+        markDirty(false);
+        renderDashEditor();
+        renderEditor();
+      };
+    }
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (state.dirty && state.cfg) saveConfig(state.cfg, $("ed-dash-status"));
+      }
+    });
   }
 
   // =====================================================================
@@ -910,6 +1022,8 @@
     const cfg = await cfgResp.json();
 
     state.cfg = cfg;
+    state.origJSON = JSON.stringify(cfg);
+    markDirty(false);
     const desktopPal = info.desktop_theme || info.theme;
     applyTheme(desktopPal);
     $("setup-theme-badge").textContent = `PHONE: ${(info.theme.name || "").toUpperCase()}${cfg.theme && cfg.theme.oled_black ? " +OLED" : ""}`;

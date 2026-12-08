@@ -12,7 +12,7 @@ Security is risk management, not an on/off switch. This document defines our thr
 - **Unprivileged local processes** running on the desktop trying to read secrets from config/state files.
 
 ### Out of Scope (Accepted Residual Risks)
-- **Physical access to an unlocked desktop:** anyone at the keyboard can read `~/.config/omawebdeck/` or edit `config.toml`.
+- **Physical access / localhost desktop processes:** anyone at the unlocked keyboard can read `~/.config/omawebdeck/` or edit `config.toml`. Same-origin requests from loopback (`127.0.0.1` / `::1`) without a token are intentionally allowed as `desktop-local` so `/setup` works seamlessly on the desktop even after phones are paired; cross-origin requests from websites (`Origin` / `Referer` mismatch) are still blocked with `403 Forbidden`, and non-loopback LAN/Tailscale requests always require a valid paired device token.
 - **Root / kernel compromise:** malware running as `root` can read any file or attach to any process.
 - **Compromised paired phone:** if the paired iPhone itself is compromised, its bearer token in `localStorage` is compromised until revoked via `/setup` or `devices.json`.
 - **Unencrypted disk theft:** the local Root CA private key (`ca.key`) and `config.toml` are stored on disk without a passphrase so the systemd user service can start unattended. Full-disk encryption (LUKS) is assumed for physical disk theft protection.

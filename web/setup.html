@@ -36,7 +36,18 @@
           <div id="ed-dashes" class="ed-page-list"></div>
 
           <div class="ctrl-label" style="margin-top:8px;">WIDGET CATALOG</div>
+          <input id="ed-widget-search" class="ctrl-select" placeholder="Search widgets..." style="margin-bottom:6px;">
           <div id="ed-widget-catalog" class="ed-catalog"></div>
+          <div class="ctrl-label" style="margin-top:8px;">PAGE TEMPLATES</div>
+          <div class="ctrl-row">
+            <select id="ed-dash-template" class="ctrl-select">
+              <option value="streaming">Streaming (OBS+DC)</option>
+              <option value="meeting">Meeting (Cam+Mic)</option>
+              <option value="focus">Focus (Pomodoro)</option>
+              <option value="night">Night (Clock+Bat)</option>
+            </select>
+            <button id="btn-add-dash-template" class="chip-btn chip-accent">+ USE</button>
+          </div>
         </aside>
 
         <div class="panel editor-canvas">
@@ -61,9 +72,11 @@
               </select>
             </div>
             <div class="panel-actions">
+              <button id="btn-dash-orient" class="chip-btn" title="Toggle Landscape/Portrait preview">LANDSCAPE</button>
               <button id="btn-dash-freeform" class="chip-btn" title="Switch to 12x6 freeform grid">12×6 FREEFORM</button>
               <button id="btn-del-dash" class="chip-btn">DEL</button>
-              <button id="btn-save-dash" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
+              <button id="btn-revert-dash" class="chip-btn" disabled>REVERT</button>
+              <button id="btn-save-dash" class="chip-btn chip-accent" disabled>SAVE &amp; PUSH</button>
             </div>
           </div>
 
@@ -117,7 +130,10 @@
               <button id="btn-w-left" class="chip-btn">← MOVE</button>
               <button id="btn-w-right" class="chip-btn">MOVE →</button>
             </div>
-            <button id="btn-w-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE WIDGET</button>
+            <div class="ctrl-row">
+              <button id="btn-w-dup" class="chip-btn">DUPLICATE</button>
+              <button id="btn-w-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE</button>
+            </div>
           </div>
         </aside>
       </div>

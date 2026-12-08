@@ -1165,10 +1165,10 @@ func (s *Server) handleWSCommand(client *wsClient, cmd wsCommand) {
 		}()
 
 	case "obs":
-		switch cmd.Mode {
-		case "launch-or-stop", "toggle-vcam", "toggle-rec", "pause-rec",
-			"toggle-stream", "toggle-replay", "save-replay", "toggle-studio",
-			"transition", "set-scene", "set-preview", "toggle-mute":
+		switch strings.ToLower(strings.TrimSpace(cmd.Mode)) {
+		case "toggle_obs", "scene", "preview_scene", "transition", "toggle_studio",
+			"toggle_virtualcam", "toggle_record", "toggle_pause_record",
+			"toggle_stream", "toggle_replay", "save_replay", "toggle_input_mute":
 		default:
 			s.sendTo(client, "toast", map[string]any{"ok": false, "message": "Unknown OBS command"})
 			return
@@ -1204,13 +1204,20 @@ func (s *Server) handleWSCommand(client *wsClient, cmd wsCommand) {
 		}()
 
 	case "screensaver":
-		if cmd.Mode != "on" && cmd.Mode != "off" && cmd.Mode != "toggle" {
+		mode := strings.ToLower(strings.TrimSpace(cmd.Mode))
+		switch mode {
+		case "on":
+			mode = "start"
+		case "off":
+			mode = "stop"
+		case "start", "stop", "toggle":
+		default:
 			s.sendTo(client, "toast", map[string]any{"ok": false, "message": "Unknown screensaver mode"})
 			return
 		}
-		s.audit.Log(client.deviceID, client.remoteIP, "screensaver", cmd.Mode, true)
+		s.audit.Log(client.deviceID, client.remoteIP, "screensaver", mode, true)
 		go func() {
-			active, err := system.SetScreensaver(cmd.Mode)
+			active, err := system.SetScreensaver(mode)
 			if err != nil {
 				log.Printf("[screensaver] error: %v", err)
 				s.sendTo(client, "toast", map[string]any{"ok": false, "message": "Screensaver failed"})

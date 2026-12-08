@@ -203,9 +203,81 @@
       <button class="dock-btn" data-view="deck">DECK</button>
       <button class="dock-btn" data-view="cam">CAM</button>
       <button class="dock-btn" data-view="clock">CLK</button>
+      <button class="dock-btn" id="btn-all-pages" title="All Pages Overview">PAGES</button>
+      <div id="page-dots" class="page-dots" hidden></div>
       <span id="clients-badge" class="chip" style="font-size:10px;padding:2px 6px;" hidden>1</span>
+      <span class="conn-label" id="conn-label">CONNECTING</span>
       <span class="conn-dot" id="conn-dot" title="WebSocket status"></span>
     </nav>
+
+    <!-- CPU Hardware Details Modal (Double-Tap CPU Widget) -->
+    <div id="cpu-detail-modal" class="owd-modal" hidden>
+      <div class="owd-modal-card">
+        <div class="panel-head">
+          <span class="ctrl-label">CPU &amp; HARDWARE DETAILS</span>
+          <button id="btn-close-cpu-modal" class="chip-btn">CLOSE</button>
+        </div>
+        <div id="cpu-detail-body" class="kv-list"></div>
+      </div>
+    </div>
+
+    <!-- All Pages Overview Modal -->
+    <div id="pages-overview-modal" class="owd-modal" hidden>
+      <div class="owd-modal-card">
+        <div class="panel-head">
+          <span class="ctrl-label">ALL PAGES &amp; CONTEXTS</span>
+          <div class="panel-actions">
+            <button id="btn-pause-rules" class="chip-btn">PAUSE RULES 1H</button>
+            <button id="btn-enter-aod" class="chip-btn">AOD</button>
+            <button id="btn-close-pages-modal" class="chip-btn">CLOSE</button>
+          </div>
+        </div>
+        <div class="ctrl-label">DASHBOARDS</div>
+        <div id="overview-dashes" class="pages-grid"></div>
+        <div class="ctrl-label">DECK PAGES</div>
+        <div id="overview-decks" class="pages-grid"></div>
+      </div>
+    </div>
+
+    <!-- Contextual Confirmation Modal -->
+    <div id="confirm-modal" class="owd-modal" hidden>
+      <div class="owd-modal-card" style="max-width:420px;">
+        <div class="ctrl-label" id="confirm-title">CONFIRM ACTION</div>
+        <div id="confirm-body" class="muted-text"></div>
+        <div class="ctrl-row" style="justify-content:flex-end;">
+          <button id="btn-confirm-deny" class="chip-btn">DENY</button>
+          <button id="btn-confirm-allow" class="chip-btn chip-accent">ALLOW</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Polite 3s Rule Countdown Banner -->
+    <div id="rule-banner" class="rule-banner" hidden>
+      <span id="rule-banner-text" style="font-size:11px;">Switching page in 3s...</span>
+      <button id="btn-rule-stay" class="chip-btn">STAY</button>
+      <button id="btn-rule-go" class="chip-btn chip-accent">GO NOW</button>
+      <button id="btn-rule-dismiss" class="chip-btn">DISMISS</button>
+    </div>
+
+    <!-- Guided Tour Card -->
+    <div id="tour-card" class="tour-card" hidden>
+      <div class="panel-head">
+        <span class="ctrl-label" id="tour-step-label">TOUR 1/3</span>
+        <button id="btn-tour-skip" class="chip-btn">SKIP</button>
+      </div>
+      <div id="tour-text" style="font-size:12px;color:var(--fg);"></div>
+      <div class="ctrl-row" style="justify-content:flex-end;">
+        <button id="btn-tour-next" class="chip-btn chip-accent">NEXT</button>
+      </div>
+    </div>
+
+    <!-- Always On Display (AOD) Overlay -->
+    <div id="aod-overlay" class="aod-overlay" hidden>
+      <div id="aod-time" class="aod-time">00:00</div>
+      <div id="aod-date" class="aod-meta">--</div>
+      <div id="aod-bat" class="aod-meta">--</div>
+      <button id="btn-exit-aod" class="chip-btn" style="margin-top:16px;">EXIT AOD</button>
+    </div>
 
     <div id="pair-overlay" class="saver-overlay" hidden style="background:rgba(10,11,16,0.94);z-index:900;display:none;align-items:center;justify-content:center;padding:20px;">
       <div class="panel" style="max-width:400px;width:100%;padding:20px;border:1px solid var(--accent);">

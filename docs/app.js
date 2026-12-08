@@ -390,6 +390,7 @@
     if (!state.activeDashId || !dashes.some((d) => d.id === state.activeDashId)) {
       state.activeDashId = dashes[0].id;
     }
+    renderPageDots();
 
     const tabs = $("dash-tabs");
     tabs.innerHTML = "";
@@ -435,9 +436,11 @@
       case "cpu":
         wrap.className = "widget w-cpu";
         wrap.innerHTML = `
-          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "CPU")}</span><span class="w-val" data-bind="cpu-val">--%</span></div>
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "CPU")}</span><span class="w-val w-big" data-bind="cpu-val">--%</span></div>
           <svg class="spark" data-spark="cpu" viewBox="0 0 200 38" preserveAspectRatio="none"></svg>
-          <div class="w-foot"><span data-bind="temp">--°C</span><span data-bind="load">LOAD --</span></div>`;
+          <div class="w-foot"><span data-bind="temp">--°C</span><span data-bind="load">LOAD --</span></div>
+          <div class="w-hint">Double-tap for CPU details</div>`;
+        wrap.addEventListener("dblclick", openCPUDetailModal);
         return wrap;
 
       case "ram":
@@ -569,9 +572,9 @@
                 <span class="tile-label">RECORD</span>
                 <span class="tile-sub" data-obs="rec-sub">IDLE</span>
               </button>
-              <button class="tile obs-tile" data-obs-act="toggle_pause_record" data-obs-tile="pause" hidden>
+              <button class="tile obs-tile" data-obs-act="toggle_pause_record" data-obs-tile="pause">
                 <span class="tile-label">PAUSE REC</span>
-                <span class="tile-sub" data-obs="pause-sub">ACTIVE</span>
+                <span class="tile-sub" data-obs="pause-sub">START REC FIRST</span>
               </button>
               <button class="tile obs-tile" data-obs-act="toggle_studio" data-obs-tile="studio">
                 <span class="tile-label">STUDIO MODE</span>
@@ -585,15 +588,27 @@
                 <span class="tile-label">REPLAY BUF</span>
                 <span class="tile-sub" data-obs="replay-sub">OFF</span>
               </button>
-              <button class="tile obs-tile obs-tile-accent" data-obs-act="save_replay" data-obs-tile="save-replay" hidden>
+              <button class="tile obs-tile obs-tile-accent" data-obs-act="save_replay" data-obs-tile="save-replay">
                 <span class="tile-label">SAVE REPLAY</span>
-                <span class="tile-sub">CLIP</span>
+                <span class="tile-sub" data-obs="save-replay-sub">CLIP</span>
               </button>
             </div>
             <div class="obs-mixer" data-obs="mixer" hidden></div>
           </div>`;
         wrap.querySelectorAll("[data-obs-act]").forEach((b) => {
-          b.onclick = () => sendWS({ type: "obs", mode: b.dataset.obsAct });
+          b.onclick = () => {
+            const act = b.dataset.obsAct;
+            if ((act === "toggle_stream" && state.obs && state.obs.streaming) ||
+                (act === "toggle_obs" && state.obs && (state.obs.streaming || state.obs.recording))) {
+              showConfirmModal(
+                act === "toggle_stream" ? "STOP LIVE STREAM" : "STOP OBS STUDIO",
+                "OBS is currently live/recording. Stopping it will end the active session immediately.",
+                () => sendWS({ type: "obs", mode: act })
+              );
+              return;
+            }
+            sendWS({ type: "obs", mode: act });
+          };
         });
         return wrap;
 
@@ -625,6 +640,59 @@
         wrap.querySelectorAll("[data-dc-act]").forEach((btn) => {
           btn.onclick = () => sendWS({ type: "discord", mode: btn.dataset.dcAct });
         });
+        return wrap;
+
+      case "clock":
+        wrap.className = "widget w-clock";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "CLOCK")}</span><span class="w-sub" data-bind="desk-date">--</span></div>
+          <div class="w-big" data-bind="desk-clock">00:00</div>
+          <div class="w-ctx">LOCAL TIME</div>`;
+        return wrap;
+
+      case "pomodoro":
+        wrap.className = "widget w-pomo";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "FOCUS TIMER")}</span><span class="w-sub" data-bind="pomo-stage">FOCUS</span></div>
+          <div class="pomo-wrap">
+            <svg class="pomo-ring" viewBox="0 0 60 60">
+              <circle class="pomo-ring-bg" cx="30" cy="30" r="24"/>
+              <circle class="pomo-ring-fg" data-bind="pomo-ring" cx="30" cy="30" r="24" stroke-dasharray="150.8" stroke-dashoffset="0"/>
+            </svg>
+            <div>
+              <div class="w-big" data-bind="pomo-time">25:00</div>
+              <div class="ctrl-row" style="margin-top:4px;">
+                <button class="chip-btn chip-accent" data-pomo-act="toggle">START</button>
+                <button class="chip-btn" data-pomo-act="reset">RESET</button>
+                <button class="chip-btn" data-pomo-act="skip">SKIP</button>
+              </div>
+            </div>
+          </div>`;
+        wrap.querySelectorAll("[data-pomo-act]").forEach((b) => {
+          b.onclick = () => handlePomoAction(b.dataset.pomoAct);
+        });
+        return wrap;
+
+      case "disks":
+        wrap.className = "widget w-disks";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "STORAGE")}</span><span class="w-val" data-bind="disk">--%</span></div>
+          <div class="w-big" data-bind="disk-gb">-- GB</div>
+          <div class="bar-track"><div class="bar-fill" data-bind="disk-bar"></div></div>
+          <div class="w-ctx" data-bind="disk-ctx">Root filesystem</div>`;
+        return wrap;
+
+      case "summary":
+        wrap.className = "summary-strip";
+        wrap.innerHTML = `<span data-bind="summary-line">Waiting for telemetry...</span><span class="w-hint" data-bind="summary-right">LOCAL</span>`;
+        return wrap;
+
+      case "phone_battery":
+        wrap.className = "widget w-phone-bat";
+        wrap.innerHTML = `
+          <div class="w-head"><span class="w-title">${escapeHTML(w.title || "PHONE BATTERY")}</span><span class="w-sub" data-bind="phone-bat-state">--</span></div>
+          <div class="w-big" data-bind="phone-bat-big">--%</div>
+          <div class="w-ctx" data-bind="phone-bat-ctx">Send via POST /api/phone/battery</div>`;
         return wrap;
 
       default:
@@ -689,6 +757,31 @@
     setBind("ram-val", `${t.ram_percent.toFixed(1)}%`);
     setBind("ram-mb", `${(t.ram_used_mb / 1024).toFixed(1)} / ${(t.ram_total_mb / 1024).toFixed(1)} GB`);
     setBind("disk", `DSK ${Math.round(t.disk_percent)}%`);
+    setBind("disk-gb", `${(t.disk_used_gb || 0).toFixed(0)} / ${(t.disk_total_gb || 0).toFixed(0)} GB`);
+    const wsCount = (t.hyprland && t.hyprland.workspaces) ? t.hyprland.workspaces.length : 0;
+    const winTitle = (t.hyprland && t.hyprland.active_title) ? t.hyprland.active_title : "desktop";
+    const obsTag = state.obs && state.obs.streaming ? " · OBS LIVE" : (state.obs && state.obs.recording ? " · OBS REC" : "");
+    setBind("summary-line", `${wsCount} workspaces · win: ${winTitle}${obsTag}`);
+
+    const pb = t.phone_battery;
+    if (pb && pb.available) {
+      setBind("phone-bat-big", `${pb.percent}%`);
+      setBind("phone-bat-state", pb.charging ? "CHARGING" : "DISCHARGING");
+      setBind("phone-bat-ctx", pb.charging ? "Charging via " + (pb.source || "USB/Wi-Fi") : "On battery");
+      if ($("aod-bat")) $("aod-bat").textContent = `PHONE ${pb.percent}%${pb.charging ? " +" : ""}`;
+    } else {
+      setBind("phone-bat-big", "--%");
+      setBind("phone-bat-state", "UNAVAILABLE");
+      setBind("phone-bat-ctx", "Send via POST /api/phone/battery");
+    }
+
+    const now = new Date();
+    const hhmm = now.toTimeString().slice(0, 5);
+    const dateStr = now.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    setBind("desk-clock", hhmm);
+    setBind("desk-date", dateStr);
+    if ($("aod-time")) $("aod-time").textContent = hhmm;
+    if ($("aod-date")) $("aod-date").textContent = dateStr;
     document.querySelectorAll('[data-bind="disk-bar"]').forEach((b) => {
       b.style.width = `${Math.min(100, Math.round(t.disk_percent))}%`;
     });
@@ -732,13 +825,20 @@
   }
 
   function updateMediaWidgets(m) {
+    state.media = m;
     const avail = !!(m && m.available);
     setBind("media-player", avail ? `${(m.player || "MPRIS").toUpperCase()} · ${(m.status || "").toUpperCase()}` : "MPRIS");
     setBind("media-title", avail ? (m.title || "Active player") : "Nothing playing");
-    setBind("media-artist", avail ? (m.artist || "--") : "--");
+    setBind("media-artist", avail ? (m.artist || "--") : "Open a media player (MPRIS)");
+    document.querySelectorAll('[data-media-act]').forEach((b) => {
+      b.disabled = !avail;
+      b.classList.toggle("is-disabled", !avail);
+      b.title = avail ? "" : "Open a media player (MPRIS)";
+    });
     document.querySelectorAll('[data-media-act="play-pause"]').forEach((b) => {
       b.innerHTML = (avail && m.status === "Playing") ? svgIcon("pause", 14) : svgIcon("play", 14);
     });
+    evaluateRules();
   }
 
   function updateOBSWidgets(o) {
@@ -786,11 +886,14 @@
     document.querySelectorAll('[data-obs="rec-sub"]').forEach((el) => { el.textContent = o.recording ? (o.record_time || "REC") : "IDLE"; });
 
     document.querySelectorAll('[data-obs-tile="pause"]').forEach((el) => {
-      el.hidden = !o.recording;
+      el.hidden = false;
+      el.disabled = !o.recording;
+      el.classList.toggle("is-disabled", !o.recording);
       el.classList.toggle("on", !!o.record_paused);
+      el.title = o.recording ? "" : "Start recording first";
     });
     document.querySelectorAll('[data-obs="pause-sub"]').forEach((el) => {
-      el.textContent = o.record_paused ? "PAUSED" : "ACTIVE";
+      el.textContent = !o.recording ? "START REC FIRST" : (o.record_paused ? "PAUSED" : "ACTIVE");
     });
 
     document.querySelectorAll('[data-obs-tile="stream"]').forEach((el) => el.classList.toggle("rec", !!o.streaming));
@@ -805,7 +908,16 @@
       el.classList.toggle("on", !!o.replay_active);
     });
     document.querySelectorAll('[data-obs="replay-sub"]').forEach((el) => { el.textContent = o.replay_active ? "ACTIVE" : "OFF"; });
-    document.querySelectorAll('[data-obs-tile="save-replay"]').forEach((el) => { el.hidden = !o.replay_active; });
+    document.querySelectorAll('[data-obs-tile="save-replay"]').forEach((el) => {
+      el.hidden = false;
+      el.disabled = !o.replay_active;
+      el.classList.toggle("is-disabled", !o.replay_active);
+      el.title = o.replay_active ? "" : "Enable Replay Buffer first";
+    });
+    document.querySelectorAll('[data-obs="save-replay-sub"]').forEach((el) => {
+      el.textContent = o.replay_active ? "CLIP" : "REPLAY OFF";
+    });
+    evaluateRules();
 
     document.querySelectorAll('[data-obs="mixer"]').forEach((mx) => {
       const inputs = o.audio_inputs || [];
@@ -1390,6 +1502,10 @@
       opened = true;
       wsBackoffMs = 1500;
       $("conn-dot").classList.add("ok");
+      if ($("conn-label")) {
+        $("conn-label").textContent = "ONLINE";
+        $("conn-label").className = "conn-label ok";
+      }
       hidePairingModal();
       if (pendingCmd) {
         const cmd = pendingCmd;
@@ -1399,6 +1515,10 @@
     };
     ws.onclose = async () => {
       $("conn-dot").classList.remove("ok");
+      if ($("conn-label")) {
+        $("conn-label").textContent = "RECONNECTING";
+        $("conn-label").className = "conn-label warn";
+      }
       state.ws = null;
       if (!opened) {
         // Check if auth failed (401) vs server offline
@@ -1710,6 +1830,278 @@
   function escapeHTML(str) {
     return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   }
+
+  // ---- CPU Details Modal, All Pages Overview, Confirmation, Pomodoro, AOD, Rules & Tour ----
+  function openCPUDetailModal() {
+    const m = $("cpu-detail-modal");
+    const body = $("cpu-detail-body");
+    if (!m || !body || !state.telemetry) return;
+    const t = state.telemetry;
+    const procs = (t.top_procs || []).slice(0, 5).map((p) => `${p.name} (${p.cpu.toFixed(1)}%)`).join(", ") || "--";
+    body.innerHTML = `
+      <div class="kv"><span>HOSTNAME</span><b>${escapeHTML(t.hostname || "--")}</b></div>
+      <div class="kv"><span>OS / KERNEL</span><b>${escapeHTML((t.os || "linux") + " " + (t.kernel || ""))}</b></div>
+      <div class="kv"><span>CPU USAGE</span><b>${t.cpu_percent.toFixed(1)}%</b></div>
+      <div class="kv"><span>TEMPERATURE</span><b>${t.temp_c > 0 ? t.temp_c.toFixed(1) + "°C" : "--"}</b></div>
+      <div class="kv"><span>LOAD AVERAGE</span><b>${escapeHTML(t.load_avg || "--")}</b></div>
+      <div class="kv"><span>MEMORY</span><b>${(t.ram_used_mb / 1024).toFixed(1)} / ${(t.ram_total_mb / 1024).toFixed(1)} GB (${t.ram_percent.toFixed(0)}%)</b></div>
+      <div class="kv"><span>TOP PROCESSES</span><b>${escapeHTML(procs)}</b></div>`;
+    m.hidden = false;
+  }
+  if ($("btn-close-cpu-modal")) $("btn-close-cpu-modal").onclick = () => { $("cpu-detail-modal").hidden = true; };
+
+  function showConfirmModal(title, bodyText, onAllow) {
+    const m = $("confirm-modal");
+    if (!m) { onAllow(); return; }
+    $("confirm-title").textContent = title;
+    $("confirm-body").textContent = bodyText;
+    m.hidden = false;
+    $("btn-confirm-deny").onclick = () => { m.hidden = true; };
+    $("btn-confirm-allow").onclick = () => { m.hidden = true; onAllow(); };
+  }
+
+  function renderPageDots() {
+    const dots = $("page-dots");
+    if (!dots || !state.config) return;
+    const dashes = state.config.dashboards || [];
+    if (dashes.length <= 1) {
+      dots.hidden = true;
+      return;
+    }
+    dots.hidden = false;
+    dots.innerHTML = "";
+    for (const d of dashes) {
+      const b = document.createElement("button");
+      b.className = "page-dot" + (d.id === state.activeDashId ? " active" : "");
+      b.title = d.title || d.id;
+      b.onclick = () => {
+        state.activeDashId = d.id;
+        switchView("dash");
+        renderDashboards();
+        renderPageDots();
+      };
+      dots.appendChild(b);
+    }
+  }
+
+  function openPagesOverview() {
+    const m = $("pages-overview-modal");
+    if (!m || !state.config) return;
+    const dashGrid = $("overview-dashes");
+    const deckGrid = $("overview-decks");
+    dashGrid.innerHTML = "";
+    deckGrid.innerHTML = "";
+
+    for (const d of (state.config.dashboards || [])) {
+      const card = document.createElement("button");
+      card.className = "page-mini" + (d.id === state.activeDashId ? " active" : "");
+      card.innerHTML = `<div class="page-mini-title">${escapeHTML(d.title || d.id)}</div><div class="page-mini-sub">${(d.widgets || []).length} widgets</div>`;
+      card.onclick = () => {
+        state.activeDashId = d.id;
+        switchView("dash");
+        renderDashboards();
+        renderPageDots();
+        m.hidden = true;
+      };
+      dashGrid.appendChild(card);
+    }
+    for (const p of (state.config.pages || [])) {
+      const card = document.createElement("button");
+      card.className = "page-mini" + (p.id === state.activePageId ? " active" : "");
+      card.innerHTML = `<div class="page-mini-title">${escapeHTML(p.title || p.id)}</div><div class="page-mini-sub">${(p.buttons || []).length} buttons</div>`;
+      card.onclick = () => {
+        state.activePageId = p.id;
+        switchView("deck");
+        renderDeck();
+        m.hidden = true;
+      };
+      deckGrid.appendChild(card);
+    }
+    m.hidden = false;
+  }
+
+  if ($("btn-all-pages")) $("btn-all-pages").onclick = openPagesOverview;
+  if ($("btn-close-pages-modal")) $("btn-close-pages-modal").onclick = () => { $("pages-overview-modal").hidden = true; };
+  if ($("btn-enter-aod")) $("btn-enter-aod").onclick = () => { $("pages-overview-modal").hidden = true; $("aod-overlay").hidden = false; };
+  if ($("btn-exit-aod")) $("btn-exit-aod").onclick = () => { $("aod-overlay").hidden = true; };
+
+  let rulesPausedUntil = 0;
+  let ruleCountdownTimer = null;
+  let activeRuleKey = "";
+  if ($("btn-pause-rules")) {
+    $("btn-pause-rules").onclick = () => {
+      rulesPausedUntil = Date.now() + 3600 * 1000;
+      clearInterval(ruleCountdownTimer);
+      if ($("rule-banner")) $("rule-banner").hidden = true;
+      $("pages-overview-modal").hidden = true;
+      showToast("Rules paused for 1 hour");
+    };
+  }
+
+  function proposeRuleSwitch(key, label, targetType, targetID) {
+    if (Date.now() < rulesPausedUntil || activeRuleKey === key) return;
+    if (targetType === "dashboard" && state.activeDashId === targetID) return;
+    if (targetType === "page" && state.activePageId === targetID) return;
+    const banner = $("rule-banner");
+    if (!banner) return;
+
+    activeRuleKey = key;
+    let secs = 3;
+    $("rule-banner-text").textContent = `${label}: switching in ${secs}s`;
+    banner.hidden = false;
+    clearInterval(ruleCountdownTimer);
+
+    const applySwitch = () => {
+      clearInterval(ruleCountdownTimer);
+      banner.hidden = true;
+      if (targetType === "dashboard") {
+        state.activeDashId = targetID;
+        switchView("dash");
+        renderDashboards();
+        renderPageDots();
+      } else {
+        state.activePageId = targetID;
+        switchView("deck");
+        renderDeck();
+      }
+    };
+
+    $("btn-rule-go").onclick = applySwitch;
+    $("btn-rule-stay").onclick = () => { clearInterval(ruleCountdownTimer); banner.hidden = true; };
+    $("btn-rule-dismiss").onclick = () => {
+      clearInterval(ruleCountdownTimer);
+      banner.hidden = true;
+      rulesPausedUntil = Date.now() + 600 * 1000;
+    };
+
+    ruleCountdownTimer = setInterval(() => {
+      secs--;
+      if (secs <= 0) {
+        applySwitch();
+        return;
+      }
+      $("rule-banner-text").textContent = `${label}: switching in ${secs}s`;
+    }, 1000);
+  }
+
+  function evaluateRules() {
+    if (!state.config || !Array.isArray(state.config.rules) || Date.now() < rulesPausedUntil) return;
+    const sorted = [...state.config.rules].filter((r) => r.enabled).sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    const hr = new Date().getHours();
+    for (const r of sorted) {
+      let matched = false;
+      if (r.trigger === "obs_live" && state.obs && (state.obs.streaming || state.obs.recording)) matched = true;
+      else if (r.trigger === "media_playing" && state.media && state.media.status === "Playing") matched = true;
+      else if (r.trigger === "night" && (hr >= 22 || hr < 7)) matched = true;
+      if (matched) {
+        proposeRuleSwitch(r.id || r.trigger, r.name || r.trigger, r.target_type || "dashboard", r.target_id);
+        return;
+      }
+    }
+  }
+
+  // Pomodoro widget state (25m focus / 5m break)
+  const pomo = { running: false, isBreak: false, totalSec: 25 * 60, leftSec: 25 * 60, timer: null };
+  function renderPomoUI() {
+    const mm = String(Math.floor(pomo.leftSec / 60)).padStart(2, "0");
+    const ss = String(pomo.leftSec % 60).padStart(2, "0");
+    setBind("pomo-time", `${mm}:${ss}`);
+    setBind("pomo-stage", pomo.isBreak ? "BREAK" : "FOCUS");
+    const pct = pomo.totalSec > 0 ? pomo.leftSec / pomo.totalSec : 1;
+    const dashOffset = (150.8 * (1 - pct)).toFixed(1);
+    document.querySelectorAll('[data-bind="pomo-ring"]').forEach((el) => el.setAttribute("stroke-dashoffset", dashOffset));
+    document.querySelectorAll('[data-pomo-act="toggle"]').forEach((b) => { b.textContent = pomo.running ? "PAUSE" : "START"; });
+  }
+  function handlePomoAction(act) {
+    if (act === "toggle") {
+      pomo.running = !pomo.running;
+      clearInterval(pomo.timer);
+      if (pomo.running) {
+        pomo.timer = setInterval(() => {
+          if (pomo.leftSec > 0) {
+            pomo.leftSec--;
+          } else {
+            pomo.isBreak = !pomo.isBreak;
+            pomo.totalSec = (pomo.isBreak ? 5 : 25) * 60;
+            pomo.leftSec = pomo.totalSec;
+            showToast(pomo.isBreak ? "Focus complete: 5m break" : "Break complete: focus");
+          }
+          renderPomoUI();
+        }, 1000);
+      }
+    } else if (act === "reset") {
+      pomo.running = false;
+      clearInterval(pomo.timer);
+      pomo.leftSec = pomo.totalSec;
+    } else if (act === "skip") {
+      pomo.isBreak = !pomo.isBreak;
+      pomo.totalSec = (pomo.isBreak ? 5 : 25) * 60;
+      pomo.leftSec = pomo.totalSec;
+    }
+    renderPomoUI();
+  }
+
+  // Guided Tour (first open)
+  const TOUR_STEPS = [
+    "Tap any tile to execute an action. Hold repeatable buttons (like Vol+) or hold Lock for Standby.",
+    "Double-tap the CPU widget to open detailed hardware metrics and top processes.",
+    "Tap PAGES in the dock to see all dashboards, pause context rules, or enter Always-On Display (AOD).",
+  ];
+  function startTourIfNeeded() {
+    const card = $("tour-card");
+    if (!card || localStorage.getItem("owd_tour_done") === "1") return;
+    let idx = 0;
+    const showStep = () => {
+      $("tour-step-label").textContent = `TOUR ${idx + 1}/${TOUR_STEPS.length}`;
+      $("tour-text").textContent = TOUR_STEPS[idx];
+      $("btn-tour-next").textContent = idx === TOUR_STEPS.length - 1 ? "DONE" : "NEXT";
+      card.hidden = false;
+    };
+    $("btn-tour-skip").onclick = () => { localStorage.setItem("owd_tour_done", "1"); card.hidden = true; };
+    $("btn-tour-next").onclick = () => {
+      idx++;
+      if (idx >= TOUR_STEPS.length) {
+        localStorage.setItem("owd_tour_done", "1");
+        card.hidden = true;
+      } else {
+        showStep();
+      }
+    };
+    showStep();
+  }
+
+  // Demo iframe postMessage bridge (only active in docs/ demo)
+  if (window.OMAWEBDECK_DEMO) {
+    window.addEventListener("message", (ev) => {
+      const act = ev.data && ev.data.demo;
+      if (!act || !state.config) return;
+      const dashes = state.config.dashboards || [];
+      const curIdx = dashes.findIndex((d) => d.id === state.activeDashId);
+      if (act === "next-page" && dashes.length) {
+        state.activeDashId = dashes[(curIdx + 1) % dashes.length].id;
+        switchView("dash");
+        renderDashboards();
+        renderPageDots();
+      } else if (act === "prev-page" && dashes.length) {
+        state.activeDashId = dashes[(curIdx - 1 + dashes.length) % dashes.length].id;
+        switchView("dash");
+        renderDashboards();
+        renderPageDots();
+      } else if (act === "all-pages") {
+        openPagesOverview();
+      } else if (act === "toggle-obs-live") {
+        sendWS({ type: "obs", mode: "toggle_stream" });
+      } else if (act === "cycle-theme") {
+        const list = state.presets || ["kanagawa", "tokyo-night", "catppuccin", "gruvbox", "nord", "oled-pure"];
+        const cur = (state.config.theme && state.config.theme.mode) || list[0];
+        const next = list[(list.indexOf(cur) + 1) % list.length];
+        sendWS({ type: "set_theme", mode: next });
+        showToast("Theme: " + next);
+      }
+    });
+  }
+
+  setTimeout(() => { renderPageDots(); startTourIfNeeded(); }, 300);
 
   tryAutoPairFromHash().finally(() => connectWS());
 })();

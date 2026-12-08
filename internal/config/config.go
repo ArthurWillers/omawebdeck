@@ -20,6 +20,19 @@ type Config struct {
 	Discord    DiscordConfig `toml:"discord" json:"discord"`
 	Dashboards []Dashboard   `toml:"dashboards" json:"dashboards"`
 	Pages      []Page        `toml:"pages" json:"pages"`
+	Rules      []Rule        `toml:"rules,omitempty" json:"rules,omitempty"`
+}
+
+// Rule defines a local context-switching rule ("When -> Then") with polite 3s confirmation.
+type Rule struct {
+	ID          string `toml:"id" json:"id"`
+	Name        string `toml:"name" json:"name"`
+	Trigger     string `toml:"trigger" json:"trigger"`         // obs_live, mic_active, night, media_playing
+	TargetType  string `toml:"target_type" json:"target_type"` // dashboard, page
+	TargetID    string `toml:"target_id" json:"target_id"`
+	Enabled     bool   `toml:"enabled" json:"enabled"`
+	Priority    int    `toml:"priority,omitempty" json:"priority,omitempty"`
+	WhileActive bool   `toml:"while_active,omitempty" json:"while_active,omitempty"`
 }
 
 type DiscordConfig struct {
@@ -61,25 +74,30 @@ type WebcamConfig struct {
 
 // Dashboard defines a configurable zero-scroll landscape dashboard tab.
 type Dashboard struct {
-	ID      string   `toml:"id" json:"id"`
-	Title   string   `toml:"title" json:"title"`
-	Columns int      `toml:"columns" json:"columns"`
-	Rows    int      `toml:"rows,omitempty" json:"rows,omitempty"`
-	Widgets []Widget `toml:"widgets" json:"widgets"`
+	ID            string   `toml:"id" json:"id"`
+	Title         string   `toml:"title" json:"title"`
+	Columns       int      `toml:"columns" json:"columns"`
+	Rows          int      `toml:"rows,omitempty" json:"rows,omitempty"`
+	Icon          string   `toml:"icon,omitempty" json:"icon,omitempty"`
+	Hidden        bool     `toml:"hidden,omitempty" json:"hidden,omitempty"`
+	IsHome        bool     `toml:"is_home,omitempty" json:"is_home,omitempty"`
+	ReturnHomeSec int      `toml:"return_home_sec,omitempty" json:"return_home_sec,omitempty"`
+	Widgets       []Widget `toml:"widgets" json:"widgets"`
 }
 
 // Widget defines a single panel inside a Dashboard.
-// Supported types: "cpu", "ram", "net", "gpu", "procs", "media", "host", "obs_controls", "obs_scenes", "deck_quick".
+// Supported types: "cpu", "ram", "net", "gpu", "procs", "media", "host", "obs_controls", "obs_scenes", "discord_voice", "deck_quick", "clock", "pomodoro", "disks", "summary", "phone_battery".
 type Widget struct {
-	Type   string `toml:"type" json:"type"`
-	Title  string `toml:"title,omitempty" json:"title,omitempty"`
-	DeckID string `toml:"deck_id,omitempty" json:"deck_id,omitempty"` // used by "deck_quick"
-	X      int    `toml:"x,omitempty" json:"x,omitempty"`             // 1-based column start
-	Y      int    `toml:"y,omitempty" json:"y,omitempty"`             // 1-based row start
-	W      int    `toml:"w,omitempty" json:"w,omitempty"`             // column span
-	H      int    `toml:"h,omitempty" json:"h,omitempty"`             // row span
-	Span   int    `toml:"span,omitempty" json:"span,omitempty"`       // legacy alias for W
-	Rows   int    `toml:"rows,omitempty" json:"rows,omitempty"`       // legacy alias for H
+	Type          string `toml:"type" json:"type"`
+	Title         string `toml:"title,omitempty" json:"title,omitempty"`
+	DeckID        string `toml:"deck_id,omitempty" json:"deck_id,omitempty"` // used by "deck_quick"
+	HideLandscape bool   `toml:"hide_landscape,omitempty" json:"hide_landscape,omitempty"`
+	X             int    `toml:"x,omitempty" json:"x,omitempty"`       // 1-based column start
+	Y             int    `toml:"y,omitempty" json:"y,omitempty"`       // 1-based row start
+	W             int    `toml:"w,omitempty" json:"w,omitempty"`       // column span
+	H             int    `toml:"h,omitempty" json:"h,omitempty"`       // row span
+	Span          int    `toml:"span,omitempty" json:"span,omitempty"` // legacy alias for W
+	Rows          int    `toml:"rows,omitempty" json:"rows,omitempty"` // legacy alias for H
 }
 
 // Page defines a configurable Deck tab of action buttons.

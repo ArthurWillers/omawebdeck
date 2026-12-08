@@ -31,3 +31,12 @@ jobs:
 
       - name: govulncheck
         run: govulncheck ./...
+
+      - name: Check JS syntax & demo assets
+        run: |
+          test -f docs/index.html
+          test -f docs/deck.html
+          node --check web/app.js
+          node --check web/setup.js
+          node --check docs/app.js
+          node --check docs/demo-mock.js

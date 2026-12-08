@@ -1770,3 +1770,261 @@ code {
 .saver-overlay[hidden] {
   display: none;
 }
+
+/* ---- PhoneBox-inspired Visual Language, States & Modals ---- */
+:root {
+  --state-ok: var(--green);
+  --state-live: var(--red);
+  --state-warn: var(--yellow);
+  --state-accent: var(--accent);
+}
+
+.w-big {
+  font-size: clamp(22px, 3.6vw, 34px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+
+.w-ctx {
+  font-size: 10px;
+  color: var(--muted-fg);
+  letter-spacing: 0.04em;
+}
+
+.w-hint {
+  font-size: 9px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.widget.state-ok { border-color: var(--green); }
+.widget.state-live { border-color: var(--red); }
+.widget.state-warn { border-color: var(--yellow); }
+.widget.state-accent { border-color: var(--accent); }
+
+.is-disabled,
+button:disabled {
+  opacity: 0.38 !important;
+  cursor: not-allowed !important;
+  filter: grayscale(0.5);
+}
+
+.summary-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-dark);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted-fg);
+}
+
+.summary-strip strong {
+  color: var(--fg);
+  font-weight: 700;
+}
+
+/* Pagination dots in dock */
+.page-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 8px;
+}
+
+.page-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--muted);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.18s ease, background 0.18s ease;
+}
+
+.page-dot.active {
+  width: 16px;
+  background: var(--accent);
+}
+
+.conn-label {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted-fg);
+  text-transform: uppercase;
+}
+
+.conn-label.ok { color: var(--green); }
+.conn-label.warn { color: var(--yellow); }
+.conn-label.err { color: var(--red); }
+
+/* Modals (CPU details, All Pages overview, Confirm) */
+.owd-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 920;
+  background: rgba(8, 9, 14, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.owd-modal[hidden] {
+  display: none;
+}
+
+.owd-modal-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.page-mini {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.page-mini.active {
+  border-color: var(--accent);
+}
+
+.page-mini-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--fg);
+  letter-spacing: 0.06em;
+}
+
+.page-mini-sub {
+  font-size: 10px;
+  color: var(--muted-fg);
+}
+
+/* Polite 3s Rule Countdown Banner */
+.rule-banner {
+  position: fixed;
+  bottom: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 880;
+  background: var(--bg-dark);
+  border: 1px solid var(--accent);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 94vw;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.rule-banner[hidden] {
+  display: none;
+}
+
+/* Guided Tour Tooltip Card */
+.tour-card {
+  position: fixed;
+  top: 46px;
+  right: 16px;
+  z-index: 890;
+  width: 300px;
+  max-width: 90vw;
+  background: var(--bg-dark);
+  border: 1px solid var(--accent);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+.tour-card[hidden] {
+  display: none;
+}
+
+/* Pomodoro Widget Ring */
+.pomo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pomo-ring {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+
+.pomo-ring-bg {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 4;
+}
+
+.pomo-ring-fg {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s linear;
+}
+
+/* AOD (Always On Display) */
+.aod-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  background: #000;
+  color: #6b7089;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.aod-overlay[hidden] {
+  display: none;
+}
+
+.aod-time {
+  font-size: clamp(56px, 14vw, 112px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #8a90ab;
+}
+
+.aod-meta {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}

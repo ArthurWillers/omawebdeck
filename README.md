@@ -14,7 +14,23 @@ Licensed under **MIT**. Single static Go binary with embedded web UI, pure-Go lo
 - **Hyprland & PipeWire Native:** Live workspace switcher, active window title, CPU/RAM/Temp/Battery telemetry, PipeWire sink/mic volume & mute (`wpctl`), MPRIS media controls, and customizable shortcut pages (`config.toml` + desktop `/setup` live editor).
 - **OBS Studio & Discord Voice Widgets:** Built-in dashboard widgets for `obs-websocket` (`obs_controls`, `obs_scenes`) and Discord local RPC voice status & mute/deaf toggles.
 - **Safari H.264 Webcam → Linux `v4l2loopback` / P2P OBS Receiver:** Streams your iPhone's rear lenses (`0.5x` / `1x` / `2x`) directly over LAN to `/dev/videoX` or directly into OBS Browser Source (`/cam-receiver`).
-- **Local Device Pairing & CA Security:** Per-device 256-bit bearer tokens (`devices.json` `0600`), one-time recovery code (`OWD1-...`), CA SHA-256 fingerprint verification, and `omawebdeck rotate-ca`. See [SECURITY.md](SECURITY.md) for the full threat model.
+- **Local Device Pairing & CA Security:** Per-device 256-bit bearer tokens (`devices.json` `0600`), Bluetooth-style 6-digit desktop approval, one-time recovery code (`OWD1-...`), CA SHA-256 fingerprint verification, and `omawebdeck rotate-ca`. See [SECURITY.md](SECURITY.md) for the full threat model.
+
+---
+
+## Interactive Demo
+
+Try the UI directly in your browser on **GitHub Pages** (`docs/`):
+- **Landing & Phone Frame:** `https://arthurwillers.github.io/omawebdeck/`
+- **Simulated Data:** The demo uses the exact same embedded frontend (`app.js` + `styles.css`) backed by `docs/demo-mock.js` (simulated telemetry, OBS Studio, Discord voice, MPRIS media, and context rules — no pairing or desktop server required).
+
+---
+
+## Widgets, Visual Editor & Context Rules
+
+- **Widgets:** `summary` (1-line status), `cpu` (sparkline + double-tap hardware details modal), `ram`, `net`, `gpu`, `procs`, `disks`, `host`, `clock`, `pomodoro` (focus ring timer), `phone_battery`, `media`, `deck_quick`, `obs_controls`, `obs_scenes`, and `discord_voice`.
+- **Visual Layout Editor (`/setup`):** 12×6 drag-and-drop / resize grid, searchable widget catalog, page templates (`Streaming`, `Meeting`, `Focus`, `Night`), landscape/portrait preview, explicit dirty-state `Save` / `Revert` (`Ctrl+S`), and live WebSocket push.
+- **Context Rules & AOD:** Local triggers (`obs_live`, `media_playing`, `night`) propose page switches with a polite **3-second countdown** (`Stay` / `Go now` / `Dismiss`) and `Pause rules 1h`. Always-On Display (**AOD**) shows time, date, and battery on pure black with an explicit **Exit AOD** button.
 
 ---
 
