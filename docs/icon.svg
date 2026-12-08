@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <rect width="180" height="180" fill="#111116"/>
+  <!-- Centered inside iOS ~22% squircle safe zone (34px..146px) -->
+  <rect x="34" y="34" width="50" height="50" rx="6" fill="#223249" stroke="#dcd7ba" stroke-width="4"/>
+  <rect x="96" y="34" width="50" height="50" rx="6" fill="#1f1f28" stroke="#7aa2f7" stroke-width="4"/>
+  <rect x="34" y="96" width="50" height="50" rx="6" fill="#1f1f28" stroke="#9ece6a" stroke-width="4"/>
+  <circle cx="121" cy="121" r="22" fill="#1f1f28" stroke="#c34043" stroke-width="4.5"/>
+  <circle cx="121" cy="121" r="7" fill="#c34043"/>
+</svg>

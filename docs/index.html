@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="OmaWebDeck">
+  <meta name="theme-color" content="#111116" id="meta-theme-color">
+  <link rel="manifest" href="#">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.svg">
+  <link rel="apple-touch-icon-precomposed" sizes="180x180" href="./icon.svg">
+  <title>OmaWebDeck — Interactive Demo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Waybar-inspired status bar -->
+    <header class="waybar">
+      <div class="bar-left">
+        <span class="chip chip-accent" style="margin-right:6px;">DEMO</span><span id="active-win" class="active-win"></span>
+      </div>
+      <div class="bar-right">
+        <span class="metric" id="m-cpu">CPU --%</span>
+        <span class="metric" id="m-ram">RAM --%</span>
+        <span class="metric" id="m-temp">--°C</span>
+        <span class="metric" id="m-bat" hidden>BAT --%</span>
+        <span class="metric" id="m-phone-bat" hidden>PHONE --%</span>
+        <span class="cam-pill" id="cam-pill">CAM OFF</span>
+        <span class="clock" id="clock">00:00</span>
+      </div>
+    </header>
+
+    <!-- HTTP banner (only shown when opened over plain HTTP :8442) -->
+    <div id="http-banner" class="http-banner" hidden>
+      <span>HTTP MODE — For Safari Webcam, enable HTTPS once:</span>
+      <a class="chip chip-accent" href="/ca-setup">ENABLE HTTPS</a>
+    </div>
+
+    <!-- Main Tiled Content (100% viewport fit, zero scroll in landscape) -->
+    <main class="main-area">
+      <!-- VIEW 1: CONFIGURABLE DASHBOARDS (HOME / SYS / OBS / Custom...) -->
+      <section id="view-dash" class="view active">
+        <div class="subbar">
+          <div id="dash-tabs" class="page-tabs"></div>
+          <span class="active-win" id="dash-meta"></span>
+        </div>
+        <div id="dash-grid" class="dash-dynamic-grid"></div>
+      </section>
+
+      <!-- VIEW 2: CONFIGURABLE DECKS + VERTICAL VOLUME -->
+      <section id="view-deck" class="view">
+        <div class="subbar">
+          <div id="page-tabs" class="page-tabs"></div>
+        </div>
+        <div class="deck-body">
+          <div id="deck-grid" class="deck-grid"></div>
+          <aside class="audio-vertical" id="audio-bar">
+            <button class="chip" id="btn-mute-sink" title="Toggle Output Mute">VOL<br><span id="vol-val">--%</span></button>
+            <div class="vol-fader" id="vol-slider" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <div class="vol-fill" id="vol-fill"></div>
+              <div class="vol-thumb" id="vol-thumb"></div>
+            </div>
+            <button class="chip" id="btn-mute-mic" title="Toggle Mic Mute">MIC</button>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW 3: WEBCAM (Local P2P WebRTC -> OBS / Browser) -->
+      <section id="view-cam" class="view">
+        <div class="cam-layout">
+          <div class="cam-stage" id="cam-stage">
+            <video id="cam-preview" autoplay playsinline muted></video>
+            <div id="cam-oled-cover" class="oled-cover" hidden>
+              <div class="oled-dot"></div>
+              <span>STREAMING · OLED SLEEP</span>
+              <small>Tap to show preview</small>
+            </div>
+            <div id="cam-idle-msg" class="cam-idle">
+              <div class="cam-idle-title">WEBCAM STANDBY</div>
+              <div class="cam-idle-sub" id="cam-device-label">Ready for Local P2P</div>
+            </div>
+          </div>
+
+          <div class="cam-controls">
+            <button id="btn-cam-toggle" class="tile tile-primary">
+              <span class="tile-label" id="cam-toggle-label">START WEBCAM</span>
+              <span class="tile-sub" id="cam-toggle-sub">Local P2P WebRTC → OBS</span>
+            </button>
+
+            <div class="ctrl-row">
+              <button id="btn-cam-facing" class="chip-btn">CAM: BACK</button>
+              <button id="btn-cam-mirror" class="chip-btn">MIRROR H</button>
+              <button id="btn-cam-flipv" class="chip-btn">FLIP V</button>
+              <button id="btn-cam-rot" class="chip-btn">ROT: 0°</button>
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <label class="ctrl-label">RESOLUTION</label>
+                <select id="cam-res" class="ctrl-select">
+                  <option value="3840x2160">4K (3840×2160)</option>
+                  <option value="1920x1080" selected>1080p (1920×1080)</option>
+                  <option value="1280x720">720p (1280×720)</option>
+                  <option value="640x480">480p (Low CPU)</option>
+                </select>
+              </div>
+              <div class="ctrl-group">
+                <label class="ctrl-label">FPS</label>
+                <select id="cam-fps" class="ctrl-select">
+                  <option value="30" selected>30 fps</option>
+                  <option value="60">60 fps</option>
+                  <option value="24">24 fps</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="ctrl-row">
+              <select id="cam-select" class="ctrl-select">
+                <option value="">Back Camera (default)</option>
+              </select>
+              <button id="btn-cam-oled" class="chip-btn" style="flex:0 0 auto;">OLED SLEEP</button>
+            </div>
+
+            <div class="cam-diag" id="cam-diag"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: CLOCK / DESK STANDBY -->
+      <section id="view-clock" class="view">
+        <div class="standby-grid" id="standby-grid">
+          <div class="standby-hero">
+            <div class="standby-top-row">
+              <div class="standby-date" id="standby-date">---</div>
+              <div class="standby-tools">
+                <div class="focus-pill" id="focus-pill">
+                  <button id="btn-focus-toggle" class="focus-btn" title="Start / Pause Focus Timer">FOCUS <b id="focus-time">25:00</b></button>
+                  <button id="btn-focus-reset" class="focus-reset" title="Reset Timer">↺</button>
+                </div>
+                <button id="btn-clk-dim" class="chip-btn" title="Toggle OLED Dim Mode">DIM</button>
+                <button id="btn-clk-saver" class="chip-btn" title="Launch Synced Screensaver">SAVER</button>
+              </div>
+            </div>
+            <div class="standby-clock-wrap">
+              <div class="standby-clock-row">
+                <span class="standby-time" id="standby-time">00:00</span>
+                <span class="standby-secs" id="standby-secs">00</span>
+              </div>
+              <div class="standby-sec-track"><div class="standby-sec-fill" id="standby-sec-fill"></div></div>
+            </div>
+            <div class="standby-media">
+              <div class="standby-media-info">
+                <span class="w-title" data-bind="media-player">MPRIS</span>
+                <span class="media-title" data-bind="media-title">Nothing playing</span>
+                <span class="media-artist" data-bind="media-artist">--</span>
+              </div>
+              <div class="standby-media-btns">
+                <button class="chip-btn icon-btn" data-media-act="prev" aria-label="Previous"></button>
+                <button class="chip-btn chip-accent icon-btn" data-media-act="play-pause" aria-label="Play or Pause"></button>
+                <button class="chip-btn icon-btn" data-media-act="next" aria-label="Next"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="standby-side">
+            <div class="widget w-cpu">
+              <div class="w-head"><span class="w-title">SYSTEM</span><span class="w-val" id="st-cpu">CPU --%</span></div>
+              <div class="standby-bars">
+                <div class="sb-row"><span>CPU</span><div class="sb-track"><div class="sb-fill sb-cpu" id="st-cpu-bar"></div></div><b id="st-cpu-pct">--%</b></div>
+                <div class="sb-row"><span>RAM</span><div class="sb-track"><div class="sb-fill sb-ram" id="st-ram-bar"></div></div><b id="st-ram">--%</b></div>
+              </div>
+              <div class="kv-list">
+                <div class="kv"><span>TEMP</span><b id="st-temp">--°C</b></div>
+                <div class="kv"><span>NET</span><b id="st-net">↓0 ↑0</b></div>
+                <div class="kv" id="st-bat-row" hidden><span>BATTERY</span><b id="st-bat">--%</b></div>
+              </div>
+            </div>
+            <div class="widget w-gpu">
+              <div class="w-head"><span class="w-title">SESSION</span><span class="w-val" id="st-ws">WS --</span></div>
+              <div class="kv-list">
+                <div class="kv"><span>WIN</span><b id="st-win" class="st-win">--</b></div>
+                <div class="kv"><span>OBS</span><b id="st-obs" class="st-jump" data-jump="dash">OBS OFF</b></div>
+                <div class="kv"><span>CAM</span><b id="st-cam" class="st-jump" data-jump="cam">OFF</b></div>
+                <div class="kv"><span>UPTIME</span><b id="st-up">--</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Workspace Switcher -->
+    <div id="ws-bar" class="ws-bar" hidden>
+      <div id="ws-strip" class="ws-strip"></div>
+    </div>
+
+    <!-- Bottom Mode Switcher -->
+    <nav class="dock">
+      <button class="dock-btn active" data-view="dash">DASH</button>
+      <button class="dock-btn" data-view="deck">DECK</button>
+      <button class="dock-btn" data-view="cam">CAM</button>
+      <button class="dock-btn" data-view="clock">CLK</button>
+      <span id="clients-badge" class="chip" style="font-size:10px;padding:2px 6px;" hidden>1</span>
+      <span class="conn-dot" id="conn-dot" title="WebSocket status"></span>
+    </nav>
+
+    <div id="pair-overlay" class="saver-overlay" hidden style="background:rgba(10,11,16,0.94);z-index:900;display:none;align-items:center;justify-content:center;padding:20px;">
+      <div class="panel" style="max-width:400px;width:100%;padding:20px;border:1px solid var(--accent);">
+        <div class="ctrl-label" style="color:var(--accent);margin-bottom:8px;">OMAWEBDECK // DEVICE PAIRING</div>
+        <input id="pair-device-name" class="ctrl-select" placeholder="Device name (e.g. iPhone 13)" style="width:100%;margin-bottom:8px;">
+        <button id="btn-pair-request" class="chip-btn chip-accent" style="width:100%;padding:12px;margin-bottom:10px;font-weight:700;">REQUEST PAIRING (6-DIGIT CODE)</button>
+        <div id="pair-code-box" hidden style="text-align:center;padding:12px;margin-bottom:10px;border:1px dashed var(--accent);border-radius:6px;">
+          <div class="muted-text" style="font-size:11px;margin-bottom:4px;">CONFIRM THIS CODE IN THE OMARCHY BAR PLUGIN:</div>
+          <div id="pair-code-val" style="font-size:28px;font-weight:800;letter-spacing:0.18em;color:var(--accent);">--- ---</div>
+          <div class="muted-text" style="font-size:11px;margin-top:4px;">Waiting for desktop approval...</div>
+        </div>
+        <div id="pair-err" class="muted-text" style="color:var(--red);margin-top:8px;" hidden></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <div id="screensaver-overlay" class="saver-overlay" hidden></div>
+    <video id="nosleep-video"  playsinline webkit-playsinline muted loop preload="auto" style="position:fixed;bottom:1px;right:1px;width:2px;height:2px;opacity:0.02;pointer-events:none;z-index:1;"></video>
+  </div>
+
+  <script src="./demo-mock.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
