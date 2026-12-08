@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -205,11 +206,34 @@ func SwitchWorkspace(ws int) error {
 	return runHyprctlArgs("dispatch", "workspace", fmt.Sprintf("%d", ws))
 }
 
+var allowedHyprctlSubcommands = map[string]bool{
+	"dispatch":        true,
+	"keyword":         true,
+	"reload":          true,
+	"setcursor":       true,
+	"switchxkblayout": true,
+	"output":          true,
+	"notify":          true,
+	"eval":            true,
+}
+
+func validateHyprctlInput(raw string) error {
+	for _, bad := range []string{";", "|", "$(", "`", ">", "<", "&", "\n", "\r"} {
+		if strings.Contains(raw, bad) {
+			return fmt.Errorf("hyprctl command contains disallowed sequence %q", bad)
+		}
+	}
+	return nil
+}
+
 // RunHyprctl runs a hyprctl command, preserving Lua expressions (hl.dsp.*) as a single argument.
 func RunHyprctl(raw string) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
+	}
+	if err := validateHyprctlInput(raw); err != nil {
+		return err
 	}
 	// Direct Lua dispatcher expression: "hl.dsp.window.close()"
 	if strings.HasPrefix(raw, "hl.") {
@@ -223,6 +247,9 @@ func RunHyprctl(raw string) error {
 		}
 	}
 	parts := strings.Fields(raw)
+	if !allowedHyprctlSubcommands[parts[0]] {
+		return fmt.Errorf("hyprctl subcommand %q is not in allowlist", parts[0])
+	}
 	return runHyprctlArgs(parts...)
 }
 
@@ -230,6 +257,9 @@ func runHyprctlArgs(args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "hyprctl", args...)
+	cmd.Env = CleanEnv()
+	cmd.Stdin = nil
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := cmd.CombinedOutput()
 	msg := strings.TrimSpace(string(out))
 	if err != nil || strings.HasPrefix(msg, "error:") || msg == "unknown request" {

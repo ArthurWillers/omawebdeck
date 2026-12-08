@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -14,18 +15,21 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
 // Bundle holds the paths and loaded TLS certificate for OmaWebDeck.
 type Bundle struct {
-	Dir        string
-	CACertPath string
-	CAKeyPath  string
-	CertPath   string
-	KeyPath    string
-	TLSCert    tls.Certificate
-	LocalIPs   []string
+	Dir           string
+	CACertPath    string
+	CAKeyPath     string
+	CertPath      string
+	KeyPath       string
+	TLSCert       tls.Certificate
+	LocalIPs      []string
+	CAFingerprint string
+	CANotAfter    time.Time
 }
 
 // Ensure generates a persistent local Root CA (if missing) and a server certificate
@@ -48,6 +52,8 @@ func Ensure(dir string) (*Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.CAFingerprint = certFingerprint(caCert.Raw)
+	b.CANotAfter = caCert.NotAfter
 
 	ips, ipStrs := DiscoverLocalIPs()
 	b.LocalIPs = ipStrs
@@ -172,7 +178,7 @@ func loadOrCreateCA(certPath, keyPath string) (*x509.Certificate, *ecdsa.Private
 			Organization: []string{"OmaWebDeck"},
 		},
 		NotBefore:             time.Now().Add(-1 * time.Hour),
-		NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
+		NotAfter:              time.Now().Add(3 * 365 * 24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign | x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 		IsCA:                  true,
@@ -289,4 +295,38 @@ func randomSerial() (*big.Int, error) {
 func writePEM(path, pemType string, der []byte, mode os.FileMode) error {
 	data := pem.EncodeToMemory(&pem.Block{Type: pemType, Bytes: der})
 	return os.WriteFile(path, data, mode)
+}
+
+func certFingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	parts := make([]string, len(sum))
+	for i, b := range sum {
+		parts[i] = fmt.Sprintf("%02X", b)
+	}
+	return strings.Join(parts, ":")
+}
+
+// RotateCA backs up the existing CA & server certs with 0600 permissions,
+// generates a fresh CA and server certificate, and returns the new Bundle and backup dir.
+func RotateCA(dir string) (*Bundle, string, error) {
+	backupDir := filepath.Join(dir, "backup-"+time.Now().Format("20060102-150405"))
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return nil, "", fmt.Errorf("create CA backup dir: %w", err)
+	}
+	for _, name := range []string{"ca.crt", "ca.key", "server.crt", "server.key"} {
+		src := filepath.Join(dir, name)
+		data, err := os.ReadFile(src)
+		if err != nil {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(backupDir, name), data, 0o600); err != nil {
+			return nil, "", fmt.Errorf("backup %s: %w", name, err)
+		}
+		_ = os.Remove(src)
+	}
+	b, err := Ensure(dir)
+	if err != nil {
+		return nil, backupDir, err
+	}
+	return b, backupDir, nil
 }

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/avw/omawebdeck/internal/config"
@@ -127,6 +128,12 @@ func (m *Manager) HandleOffer(offer webrtc.SessionDescription, tr Transform) (*w
 	cfg := m.cfgStore.Get().Webcam
 	if !cfg.Enabled {
 		return nil, errors.New("webcam is disabled in config.toml")
+	}
+	if tr.Rotate != 0 && tr.Rotate != 90 && tr.Rotate != 180 && tr.Rotate != 270 {
+		return nil, fmt.Errorf("invalid rotate value %d", tr.Rotate)
+	}
+	if tr.Width < 0 || tr.Width > 3840 || tr.Height < 0 || tr.Height > 2160 {
+		return nil, fmt.Errorf("invalid dimensions %dx%d", tr.Width, tr.Height)
 	}
 
 	// Cleanly tear down any existing camera session (e.g. lens switch or reconnect)
@@ -440,6 +447,7 @@ func (m *Manager) pumpTrackToV4L2(ctx context.Context, track *webrtc.TrackRemote
 					dev,
 				}
 				ffCmd = exec.CommandContext(ctx, cfg.FFmpegBinary, args...)
+				ffCmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 				ffCmd.Stderr = os.Stderr
 				stdin, err := ffCmd.StdinPipe()
 				if err != nil {
@@ -481,6 +489,7 @@ func (m *Manager) pumpTrackToV4L2(ctx context.Context, track *webrtc.TrackRemote
 			_ = ffStdin.Close()
 		}
 		if ffCmd != nil && ffCmd.Process != nil {
+			_ = syscall.Kill(-ffCmd.Process.Pid, syscall.SIGKILL)
 			_ = ffCmd.Process.Kill()
 			_ = ffCmd.Wait()
 		}

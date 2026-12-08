@@ -253,10 +253,52 @@
         ${btn.sub ? `<div class="tile-sub">${escapeHTML(btn.sub)}</div>` : ""}
       </div>
     `;
-    el.onclick = () => {
+    let pressTimer = null;
+    let repeatTimer = null;
+    let longFired = false;
+    const isRepeatable = !!(btn.repeat || (btn.kind === "audio" && (btn.command === "vol-up" || btn.command === "vol-down")));
+
+    const firePrimary = () => {
       el.classList.add("pressed");
       setTimeout(() => el.classList.remove("pressed"), 120);
+      if (navigator.vibrate) navigator.vibrate(10);
       sendWS({ type: "action", button_id: btn.id });
+    };
+
+    el.addEventListener("pointerdown", () => {
+      longFired = false;
+      clearTimeout(pressTimer);
+      clearInterval(repeatTimer);
+      if (isRepeatable) {
+        pressTimer = setTimeout(() => {
+          longFired = true;
+          firePrimary();
+          repeatTimer = setInterval(firePrimary, 140);
+        }, 420);
+      } else if (btn.long_kind || btn.id === "lock") {
+        pressTimer = setTimeout(() => {
+          longFired = true;
+          if (navigator.vibrate) navigator.vibrate([15, 30, 15]);
+          if (btn.id === "lock" && !btn.long_kind) {
+            sendWS({ type: "screensaver", mode: "toggle" });
+          } else {
+            sendWS({ type: "action", button_id: btn.id, mode: "long" });
+          }
+        }, 550);
+      }
+    });
+
+    const cancelHold = () => {
+      clearTimeout(pressTimer);
+      clearInterval(repeatTimer);
+    };
+    el.addEventListener("pointerup", cancelHold);
+    el.addEventListener("pointercancel", cancelHold);
+    el.addEventListener("pointerleave", cancelHold);
+
+    el.onclick = () => {
+      if (longFired) return;
+      firePrimary();
     };
     return el;
   }
@@ -865,9 +907,17 @@
       bat.hidden = true;
     }
 
-    pushHist(state.hist.cpu, t.cpu_percent);
-    pushHist(state.hist.ram, t.ram_percent);
-    pushHist(state.hist.net, (t.net_rx_kbps || 0) + (t.net_tx_kbps || 0));
+    if (Array.isArray(t.history) && state.hist.cpu.length === 0) {
+      for (const s of t.history) {
+        pushHist(state.hist.cpu, s.cpu || 0);
+        pushHist(state.hist.ram, s.ram || 0);
+        pushHist(state.hist.net, (s.net_rx || 0) + (s.net_tx || 0));
+      }
+    } else {
+      pushHist(state.hist.cpu, t.cpu_percent);
+      pushHist(state.hist.ram, t.ram_percent);
+      pushHist(state.hist.net, (t.net_rx_kbps || 0) + (t.net_tx_kbps || 0));
+    }
 
     updateDashboardData(t);
 
@@ -1126,7 +1176,7 @@
       await scanLenses();
 
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      camWS = new WebSocket(`${proto}//${location.host}/api/cam-ws?role=sender`);
+      camWS = new WebSocket(`${proto}//${location.host}/api/cam-ws?role=sender`, wsProtocols());
       camWS.onopen = () => sendCamTransform();
       camWS.onmessage = async (ev) => {
         let msg;
@@ -1177,23 +1227,209 @@
       : "Local P2P WebRTC → OBS / Browser (~40ms)";
   }
 
+  function getAuthToken() {
+    return localStorage.getItem("owd_token") || "";
+  }
+
+  async function tryAutoPairFromHash() {
+    const hash = location.hash || "";
+    if (!hash.startsWith("#pair=")) return false;
+    const tok = decodeURIComponent(hash.slice(6)).trim();
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!tok) return false;
+    const name = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser";
+    try {
+      const resp = await fetch("/api/pair", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: tok, device_name: name }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.token) {
+        localStorage.setItem("owd_token", data.token);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  function wsProtocols() {
+    const tok = getAuthToken();
+    return tok ? ["omawebdeck.v1", "bearer." + tok] : ["omawebdeck.v1"];
+  }
+
+  function showPairingModal(reason) {
+    const ov = $("pair-overlay");
+    if (!ov) return;
+    ov.hidden = false;
+    ov.style.display = "flex";
+    const errEl = $("pair-err");
+    if (reason && errEl) {
+      errEl.textContent = reason;
+      errEl.hidden = false;
+    }
+    const nameInput = $("pair-device-name");
+    if (nameInput && !nameInput.value) {
+      nameInput.value = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser";
+    }
+  }
+
+  function hidePairingModal() {
+    const ov = $("pair-overlay");
+    if (!ov) return;
+    ov.hidden = true;
+    ov.style.display = "none";
+  }
+
+  let pairPollTimer = null;
+
+  if ($("btn-pair-request")) {
+    $("btn-pair-request").onclick = async () => {
+      const name = ($("pair-device-name").value || "").trim() || (/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser");
+      const errEl = $("pair-err");
+      const box = $("pair-code-box");
+      const codeEl = $("pair-code-val");
+      clearInterval(pairPollTimer);
+      try {
+        const resp = await fetch("/api/pair/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_name: name }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.id || !data.code) {
+          errEl.textContent = data.error || "Could not request pairing";
+          errEl.hidden = false;
+          return;
+        }
+        errEl.hidden = true;
+        codeEl.textContent = data.code.slice(0, 3) + " " + data.code.slice(3);
+        box.hidden = false;
+
+        pairPollTimer = setInterval(async () => {
+          try {
+            const sr = await fetch(`/api/pair/status?id=${encodeURIComponent(data.id)}`);
+            const sd = await sr.json();
+            if (sd.status === "approved" && sd.token) {
+              clearInterval(pairPollTimer);
+              localStorage.setItem("owd_token", sd.token);
+              box.hidden = true;
+              hidePairingModal();
+              connectWS();
+            } else if (sd.status === "denied" || sd.status === "expired") {
+              clearInterval(pairPollTimer);
+              box.hidden = true;
+              errEl.textContent = sd.status === "denied" ? "Pairing denied on desktop." : "Pairing code expired. Try again.";
+              errEl.hidden = false;
+            }
+          } catch {}
+        }, 1000);
+      } catch (err) {
+        errEl.textContent = "Network error: " + (err.message || err);
+        errEl.hidden = false;
+      }
+    };
+  }
+
+  if ($("btn-pair-submit")) {
+    $("btn-pair-submit").onclick = async () => {
+      const tok = ($("pair-token-input").value || "").trim();
+      const name = ($("pair-device-name").value || "").trim() || "iPhone";
+      const errEl = $("pair-err");
+      if (!tok) {
+        errEl.textContent = "Enter the pairing token from desktop terminal.";
+        errEl.hidden = false;
+        return;
+      }
+      try {
+        const resp = await fetch("/api/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: tok, device_name: name }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.token) {
+          errEl.textContent = data.error || "Pairing failed";
+          errEl.hidden = false;
+          return;
+        }
+        localStorage.setItem("owd_token", data.token);
+        $("pair-token-input").value = "";
+        errEl.hidden = true;
+        hidePairingModal();
+        connectWS();
+      } catch (err) {
+        errEl.textContent = "Network error: " + (err.message || err);
+        errEl.hidden = false;
+      }
+    };
+  }
+
   // ---- WebSocket ----
+  let wsBackoffMs = 1500;
+  let pendingCmd = null;
+
   function sendWS(payload) {
     if (state.ws && state.ws.readyState === WebSocket.OPEN) {
       state.ws.send(JSON.stringify(payload));
+    } else {
+      pendingCmd = payload;
+      showToast("Reconnecting...");
     }
   }
 
   function connectWS() {
+    if (state.ws && (state.ws.readyState === WebSocket.OPEN || state.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${location.host}/api/ws`);
+    const ws = new WebSocket(`${proto}//${location.host}/api/ws`, wsProtocols());
     state.ws = ws;
-    ws.onopen = () => $("conn-dot").classList.add("ok");
-    ws.onclose = () => { $("conn-dot").classList.remove("ok"); setTimeout(connectWS, 1500); };
+    let opened = false;
+    ws.onopen = () => {
+      opened = true;
+      wsBackoffMs = 1500;
+      $("conn-dot").classList.add("ok");
+      hidePairingModal();
+      if (pendingCmd) {
+        const cmd = pendingCmd;
+        pendingCmd = null;
+        ws.send(JSON.stringify(cmd));
+      }
+    };
+    ws.onclose = async () => {
+      $("conn-dot").classList.remove("ok");
+      state.ws = null;
+      if (!opened) {
+        // Check if auth failed (401) vs server offline
+        try {
+          const hdrs = getAuthToken() ? { Authorization: "Bearer " + getAuthToken() } : {};
+          const r = await fetch("/api/info", { headers: hdrs });
+          if (r.status === 401) {
+            localStorage.removeItem("owd_token");
+            showPairingModal("Device authorization required.");
+            return;
+          }
+        } catch {}
+      }
+      setTimeout(connectWS, wsBackoffMs);
+      wsBackoffMs = Math.min(wsBackoffMs * 1.5, 10000);
+    };
     ws.onmessage = (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
       switch (msg.type) {
+        case "session_expired":
+          localStorage.removeItem("owd_token");
+          showPairingModal("Session expired due to inactivity. Re-pair to continue.");
+          break;
+        case "clients_count":
+          if ($("clients-badge")) {
+            const c = (msg.data && msg.data.count) || 1;
+            $("clients-badge").textContent = `${c} DEV`;
+            $("clients-badge").hidden = c <= 1;
+          }
+          break;
         case "init":
           state.config = msg.data.config;
           state.presets = msg.data.presets || [];
@@ -1201,6 +1437,11 @@
           state.p2pReceivers = (msg.data.cam_p2p && msg.data.cam_p2p.receivers) || 0;
           state.obs = msg.data.obs;
           state.discord = msg.data.discord;
+          if ($("clients-badge")) {
+            const c = msg.data.clients_count || 1;
+            $("clients-badge").textContent = `${c} DEV`;
+            $("clients-badge").hidden = c <= 1;
+          }
           applyTheme(msg.data.theme);
           renderDashboards();
           renderDeck();
@@ -1470,5 +1711,5 @@
     return String(str).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   }
 
-  connectWS();
+  tryAutoPairFromHash().finally(() => connectWS());
 })();

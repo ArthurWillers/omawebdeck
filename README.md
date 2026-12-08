@@ -2,7 +2,7 @@
 
 Turn an old iPhone (or any phone with a browser) into a **100% local, zero-app-install shortcut deck, system telemetry panel, and WebRTC webcam** — designed for **Omarchy + Hyprland + PipeWire** and **Safari iOS PWA**.
 
-Licensed under **MIT**. Single static Go binary with embedded web UI, pure-Go local Root CA for Safari HTTPS, and native WebRTC H.264 ingest via `pion/webrtc`.
+Licensed under **MIT**. Single static Go binary with embedded web UI, pure-Go local Root CA for Safari HTTPS, device-token authentication, and native WebRTC H.264 ingest via `pion/webrtc`.
 
 ---
 
@@ -11,9 +11,10 @@ Licensed under **MIT**. Single static Go binary with embedded web UI, pure-Go lo
 - **100% Browser-Based (Safari iOS PWA):** No App Store app needed. Add to Home Screen in Safari for a full-screen, safe-area-aware, Wake-Lock-enabled desk console.
 - **Omarchy Auto-Theme Sync:** Automatically detects Omarchy (`~/.local/state/omarchy/current/theme/colors.toml`) and pushes palette changes live to your phone via WebSocket — zero reload needed.
 - **Built-in Omarchy Presets + OLED Pure Black:** Works on any Linux/desktop with built-in palettes (`kanagawa`, `tokyo-night`, `catppuccin`, `gruvbox`, `nord`, `rose-pine`, `everforest`, `oled-pure`) plus an **OLED Blackout** cover to prevent screen burn-in while streaming.
-- **Hyprland & PipeWire Native:** Live workspace switcher, active window title, CPU/RAM/Temp/Battery telemetry, PipeWire sink/mic volume & mute (`wpctl`), and customizable shortcut pages (`config.toml` + desktop `/setup` live editor).
-- **Safari H.264 Webcam → Linux `v4l2loopback`:** Streams your iPhone's hardware-encoded H.264 rear lenses (`0.5x` / `1x` / `2x`) directly over LAN to `/dev/videoX` via `ffmpeg`, usable in Meet, Zoom, Discord, and OBS.
-- **One-Tap iOS HTTPS Setup:** Built-in local Root CA (valid for LAN IPs + Tailscale + localhost) with an HTTP helper page and QR codes on `/setup`.
+- **Hyprland & PipeWire Native:** Live workspace switcher, active window title, CPU/RAM/Temp/Battery telemetry, PipeWire sink/mic volume & mute (`wpctl`), MPRIS media controls, and customizable shortcut pages (`config.toml` + desktop `/setup` live editor).
+- **OBS Studio & Discord Voice Widgets:** Built-in dashboard widgets for `obs-websocket` (`obs_controls`, `obs_scenes`) and Discord local RPC voice status & mute/deaf toggles.
+- **Safari H.264 Webcam → Linux `v4l2loopback` / P2P OBS Receiver:** Streams your iPhone's rear lenses (`0.5x` / `1x` / `2x`) directly over LAN to `/dev/videoX` or directly into OBS Browser Source (`/cam-receiver`).
+- **Local Device Pairing & CA Security:** Per-device 256-bit bearer tokens (`devices.json` `0600`), one-time recovery code (`OWD1-...`), CA SHA-256 fingerprint verification, and `omawebdeck rotate-ca`. See [SECURITY.md](SECURITY.md) for the full threat model.
 
 ---
 
@@ -29,14 +30,18 @@ Or install to `~/.local/bin/omawebdeck`:
 make install
 omawebdeck
 ```
+On first run in a terminal, OmaWebDeck displays a **one-time recovery code** (`OWD1-...`) and asks you to confirm it, plus an ephemeral **Pairing Token** in stdout.
 
 ### 2. Pair Your iPhone (First Time)
-Open `https://<your-ip>:8443/setup` on your desktop (or scan the URL printed in the terminal):
-1. Scan the **HTTP CA Setup QR** (`http://<your-ip>:8442`) with your iPhone Camera.
-2. Tap **Install Local CA Certificate** → Allow.
+1. Scan or open `http://<your-ip>:8442/ca-setup` in iPhone Safari.
+2. Verify the **CA SHA-256 Fingerprint** against your desktop terminal, then tap **Install Local CA Certificate** → Allow.
 3. On iPhone: **Settings → Profile Downloaded → Install**.
 4. On iPhone: **Settings → General → About → Certificate Trust Settings** → enable **OmaWebDeck Local CA**.
-5. Open `https://<your-ip>:8443` in Safari and tap **Share → Add to Home Screen**.
+5. Open `https://<your-ip>:8443/setup` (or `https://<your-ip>:8443`), enter the **Pairing Token** from your desktop terminal, and tap **Share → Add to Home Screen**.
+
+> **Lost all paired devices?** Pair a new device using your `OWD1-...` recovery code, or delete `~/.config/omawebdeck/devices.json` on the desktop and restart `omawebdeck`.
+>
+> **Rotate Local CA:** Run `omawebdeck rotate-ca` (backs up the old CA with `0600`), restart the service, and reinstall the new CA on your phones via `/ca-setup`.
 
 ### 3. Enable Linux Virtual Webcam (`v4l2loopback`)
 On Arch / Omarchy:
@@ -63,15 +68,42 @@ systemctl --user enable --now omawebdeck.service
 
 ---
 
-## Configuration
+## OBS Studio Integration (`obs_controls` & `obs_scenes`)
 
-Default config is created at `~/.config/omawebdeck/config.toml` and can be edited directly or via `https://<your-ip>:8443/setup` (changes push live to connected phones).
+OmaWebDeck connects directly to **OBS Studio** via `obs-websocket` (default port `4455`):
 
-Supported button `kind` values:
-- `workspace` — switches Hyprland workspace (`command = "1"`)
-- `hyprctl` — runs `hyprctl <command>` (e.g. `dispatch togglefloating`)
-- `audio` — PipeWire actions (`toggle-sink`, `toggle-mic`, `vol-up`, `vol-down`)
-- `shell` — launches a shell command asynchronously (can be disabled via `allow_shell_exec = false`)
+1. In OBS Studio: **Tools → WebSocket Server Settings → Enable WebSocket server**.
+2. OmaWebDeck reads the WebSocket port and password directly from `~/.config/obs-studio/plugin_config/obs-websocket/config.json` into memory only (never stored in OmaWebDeck's config).
+3. Add `obs_controls` and `obs_scenes` widgets to a `[[dashboards]]` entry in `config.toml` (or via `/setup`):
+   - **`obs_controls`:** Launch/Stop OBS (tracks only the PID launched by OmaWebDeck), toggle **Virtual Cam**, **Record** (+ Pause/Resume), **Stream**, **Replay Buffer** (+ Save Replay), **Studio Mode** + **Transition**, and per-input **Audio Mute**.
+   - **`obs_scenes`:** Switch active Program scene (or Preview scene when Studio Mode is enabled).
+
+---
+
+## Discord Voice Widget
+
+OmaWebDeck integrates with the local **Discord Desktop RPC** socket to display voice channel participants (with live speaking/mute/deaf indicators) and toggle self-mute / self-deaf:
+
+1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and add `http://127.0.0.1` as an OAuth2 Redirect URI.
+2. Add your credentials to `~/.config/omawebdeck/config.toml` (written with `0600` permissions; `client_secret` is never returned by `GET /api/config` or WebSockets):
+   ```toml
+   [discord]
+   enabled = true
+   client_id = "YOUR_CLIENT_ID"
+   client_secret = "YOUR_CLIENT_SECRET"
+   ```
+3. Reload with `omawebdeck reload`. On first connect, approve the local Discord RPC authorization prompt on your desktop.
+
+---
+
+## Configuration & Security
+
+Default config lives at `~/.config/omawebdeck/config.toml` (`0600`) and is backed up automatically (up to 3 slots) on every save.
+
+- **Network bind:** `[server] host = "0.0.0.0"` exposes the deck on all active interfaces (LAN + Tailscale). Set `host = "127.0.0.1"` to restrict to local loopback only.
+- **Shell buttons:** `allow_shell_exec = false` disables `kind = "shell"` buttons (recommended on shared/untrusted networks). Non-desktop API clients cannot create or modify `shell`/`hyprctl` buttons.
+- **Supported button `kind` values:** `workspace`, `hyprctl`, `audio`, `media`, `shell`.
+- **Dependencies:** `go.mod` pins all dependencies; new dependencies require manual review before adding.
 
 ---
 

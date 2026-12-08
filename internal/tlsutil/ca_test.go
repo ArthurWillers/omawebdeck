@@ -48,4 +48,28 @@ func TestEnsureGeneratesValidIOSCerts(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("server cert failed CA verification: %v", err)
 	}
+
+	// Verify 3-year CA validity and 0600 private key permissions
+	if caCert.NotAfter.Sub(caCert.NotBefore) > 3*366*24*time.Hour {
+		t.Fatalf("CA validity exceeds 3 years")
+	}
+	for _, keyPath := range []string{b.CAKeyPath, b.KeyPath} {
+		info, err := os.Stat(keyPath)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("expected 0600 on %s, got %v (err=%v)", keyPath, info.Mode().Perm(), err)
+		}
+	}
+
+	// Verify RotateCA creates 0600 backup and a new fingerprint
+	oldFP := b.CAFingerprint
+	b2, backupDir, err := RotateCA(dir)
+	if err != nil {
+		t.Fatalf("RotateCA: %v", err)
+	}
+	if b2.CAFingerprint == oldFP {
+		t.Fatal("RotateCA did not generate a new CA")
+	}
+	if _, err := os.Stat(backupDir + "/ca.key"); err != nil {
+		t.Fatalf("expected backup ca.key in %s: %v", backupDir, err)
+	}
 }

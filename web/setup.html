@@ -257,7 +257,11 @@
               <button id="btn-tile-left" class="chip-btn">← MOVE</button>
               <button id="btn-tile-right" class="chip-btn">MOVE →</button>
             </div>
-            <button id="btn-tile-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE TILE</button>
+            <div class="ctrl-row">
+              <button id="btn-tile-test" class="chip-btn chip-accent">TEST ACTION</button>
+              <button id="btn-tile-del" class="chip-btn" style="border-color:var(--red);color:var(--red);">DELETE TILE</button>
+            </div>
+            <div id="tile-test-status" class="muted-text"></div>
           </div>
         </aside>
       </div>
@@ -281,28 +285,42 @@
     <section id="tab-pair" class="setup-tab">
       <div class="setup-grid">
         <section class="panel">
-          <div class="ctrl-label">1. INSTANT HTTP ACCESS &amp; iOS CA CERT</div>
-          <p class="muted-text">Open directly on iPhone Safari for Dashboards + Deck immediately, or tap <b>Enable HTTPS</b> inside to install the local Root CA for Webcam.</p>
+          <div class="ctrl-label">1. iOS CA CERT (HTTP HELPER)</div>
+          <p class="muted-text">Open on iPhone Safari to install &amp; trust the local Root CA (HTTP helper redirects everything else to HTTPS).</p>
           <div class="qr-row">
-            <img class="qr-img" src="/api/qr?target=http" alt="HTTP QR">
+            <img id="qr-http-img" class="qr-img" src="/api/qr?target=http" alt="HTTP QR">
             <div class="qr-meta">
               <code id="url-http">--</code>
               <a class="chip-btn" href="/ca-setup">OPEN iOS CA SETUP PAGE</a>
               <div class="muted-text" id="all-ips"></div>
+              <div class="muted-text">CA SHA-256: <code id="ca-fingerprint" style="font-size:10px;word-break:break-all;">--</code></div>
             </div>
           </div>
         </section>
 
         <section class="panel">
-          <div class="ctrl-label">2. HTTPS PWA + WEBCAM</div>
-          <p class="muted-text">After trusting the local CA once in iOS Settings, scan this QR and tap <b>Share → Add to Home Screen</b>.</p>
+          <div class="ctrl-label">2. HTTPS PWA + DEVICE PAIRING</div>
+          <p class="muted-text">After trusting the local CA in iOS Settings, open HTTPS, tap <b>Request Pairing</b>, and approve the 6-digit code in the Omarchy bar plugin. Then <b>Share → Add to Home Screen</b>.</p>
           <div class="qr-row">
-            <img class="qr-img" src="/api/qr?target=https" alt="HTTPS QR">
+            <img id="qr-https-img" class="qr-img" src="/api/qr?target=https" alt="HTTPS QR">
             <div class="qr-meta">
               <code id="url-https">--</code>
               <div class="diag-box" id="v4l2-diag">Checking v4l2loopback...</div>
             </div>
           </div>
+        </section>
+
+        <section class="panel" style="grid-column:1 / -1;">
+          <div class="panel-head">
+            <div>
+              <div class="ctrl-label">PAIRED DEVICES &amp; ACTIVE SESSIONS</div>
+              <div class="muted-text" id="devices-summary">Loading...</div>
+            </div>
+            <div class="panel-actions">
+              <button id="btn-revoke-all" class="chip-btn" style="border-color:var(--red);color:var(--red);">REVOKE ALL</button>
+            </div>
+          </div>
+          <div id="devices-list" style="margin-top:8px;"></div>
         </section>
 
         <section class="panel" style="grid-column:1 / -1;">
@@ -321,7 +339,7 @@
 
         <section class="panel" style="grid-column:1 / -1;">
           <div class="ctrl-label">4. iPHONE BATTERY IN WAYBAR (USB OR Wi-Fi SHORTCUT)</div>
-          <p class="muted-text">iOS Safari blocks browser battery APIs. Plugging the iPhone into USB reads battery automatically via <code>ideviceinfo</code>. Over Wi-Fi, create an iOS <b>Shortcuts Automation</b> (When Battery Level Changes / Charger Connects → Get Contents of URL):</p>
+          <p class="muted-text">iOS Safari blocks browser battery APIs. Plugging the iPhone into USB reads battery automatically via <code>ideviceinfo</code>. Over Wi-Fi, create an iOS <b>Shortcuts Automation</b> (POST JSON <code>{"pct":85,"charging":true}</code> with <code>Authorization: Bearer &lt;token&gt;</code>):</p>
           <code id="url-battery" style="display:block;padding:8px;word-break:break-all;">--</code>
         </section>
       </div>
@@ -333,9 +351,10 @@
         <div class="panel-head">
           <div>
             <div class="ctrl-label">RAW CONFIGURATION (JSON → config.toml)</div>
-            <div class="muted-text">Saved to <code id="cfg-path">--</code> · Pushes live to connected phones.</div>
+            <div class="muted-text">Saved to <code id="cfg-path">--</code> · Automatic 3-slot backup before every save.</div>
           </div>
           <div class="panel-actions">
+            <button id="btn-restore-cfg" class="chip-btn">RESTORE BACKUP</button>
             <button id="btn-reload-cfg" class="chip-btn">RELOAD</button>
             <button id="btn-save-cfg" class="chip-btn chip-accent">SAVE &amp; PUSH</button>
           </div>

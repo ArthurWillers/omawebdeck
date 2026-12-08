@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -51,9 +52,10 @@ type wsConfig struct {
 }
 
 type Manager struct {
-	mu     sync.Mutex
-	last   Status
-	seq    int64
+	mu          sync.Mutex
+	last        Status
+	seq         int64
+	launchedPID int
 }
 
 func NewManager() *Manager {
@@ -101,9 +103,21 @@ func isOBSRunning() bool {
 }
 
 // LaunchOrStop toggles OBS minimized with the OmaWebDeck profile & Virtual Cam.
+// Only stops an OBS process that was launched by OmaWebDeck (tracks PID, never pkill).
 func (m *Manager) LaunchOrStop() error {
+	m.mu.Lock()
+	pid := m.launchedPID
+	m.mu.Unlock()
+
+	if pid > 0 {
+		if proc, err := os.FindProcess(pid); err == nil {
+			if err := proc.Signal(syscall.SIGTERM); err == nil {
+				return nil
+			}
+		}
+	}
 	if isOBSRunning() {
-		return exec.Command("pkill", "-TERM", "-x", "obs").Run()
+		return fmt.Errorf("OBS is already running externally (not launched by OmaWebDeck)")
 	}
 	cmd := exec.Command("obs",
 		"--profile", "OmaWebDeck",
@@ -112,10 +126,21 @@ func (m *Manager) LaunchOrStop() error {
 		"--minimize-to-tray",
 		"--disable-shutdown-check",
 	)
+	cmd.Stdin = nil
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
+	m.mu.Lock()
+	m.launchedPID = cmd.Process.Pid
+	m.mu.Unlock()
+	go func() {
+		_ = cmd.Wait()
+		m.mu.Lock()
+		if m.launchedPID == cmd.Process.Pid {
+			m.launchedPID = 0
+		}
+		m.mu.Unlock()
+	}()
 	return nil
 }
 

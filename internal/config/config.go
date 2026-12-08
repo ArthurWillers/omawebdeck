@@ -23,17 +23,21 @@ type Config struct {
 }
 
 type DiscordConfig struct {
-	Enabled      bool   `toml:"enabled" json:"enabled"`
-	ClientID     string `toml:"client_id" json:"client_id"`
-	ClientSecret string `toml:"client_secret" json:"client_secret"`
+	Enabled         bool   `toml:"enabled" json:"enabled"`
+	ClientID        string `toml:"client_id" json:"client_id"`
+	ClientSecret    string `toml:"client_secret" json:"client_secret,omitempty" secret:"true"`
+	ClientSecretSet bool   `toml:"-" json:"client_secret_set,omitempty"`
 }
 
 type ServerConfig struct {
-	Host           string `toml:"host" json:"host"`
-	HTTPSPort      int    `toml:"https_port" json:"https_port"`
-	HTTPHelperPort int    `toml:"http_helper_port" json:"http_helper_port"`
-	TelemetryMs    int    `toml:"telemetry_ms" json:"telemetry_ms"`
-	AllowShellExec bool   `toml:"allow_shell_exec" json:"allow_shell_exec"`
+	Host            string `toml:"host" json:"host"`
+	HTTPSPort       int    `toml:"https_port" json:"https_port"`
+	HTTPHelperPort  int    `toml:"http_helper_port" json:"http_helper_port"`
+	TelemetryMs     int    `toml:"telemetry_ms" json:"telemetry_ms"`
+	AllowShellExec  bool   `toml:"allow_shell_exec" json:"allow_shell_exec"`
+	TokenTTLDays    int    `toml:"token_ttl_days" json:"token_ttl_days"`
+	WSIdleHours     int    `toml:"ws_idle_hours" json:"ws_idle_hours"`
+	ShellTimeoutSec int    `toml:"shell_timeout_sec" json:"shell_timeout_sec"`
 }
 
 type ThemeConfig struct {
@@ -88,18 +92,21 @@ type Page struct {
 }
 
 type Button struct {
-	ID      string `toml:"id" json:"id"`
-	Label   string `toml:"label" json:"label"`
-	Sub     string `toml:"sub,omitempty" json:"sub,omitempty"`
-	Icon    string `toml:"icon,omitempty" json:"icon,omitempty"`
-	Color   string `toml:"color,omitempty" json:"color,omitempty"`
-	Kind    string `toml:"kind" json:"kind"` // hyprctl, shell, audio, media, workspace
-	Command string `toml:"command" json:"command"`
-	X       int    `toml:"x,omitempty" json:"x,omitempty"`
-	Y       int    `toml:"y,omitempty" json:"y,omitempty"`
-	W       int    `toml:"w,omitempty" json:"w,omitempty"`
-	H       int    `toml:"h,omitempty" json:"h,omitempty"`
-	Span    int    `toml:"span,omitempty" json:"span,omitempty"`
+	ID          string `toml:"id" json:"id"`
+	Label       string `toml:"label" json:"label"`
+	Sub         string `toml:"sub,omitempty" json:"sub,omitempty"`
+	Icon        string `toml:"icon,omitempty" json:"icon,omitempty"`
+	Color       string `toml:"color,omitempty" json:"color,omitempty"`
+	Kind        string `toml:"kind" json:"kind"` // hyprctl, shell, audio, media, workspace
+	Command     string `toml:"command" json:"command"`
+	LongKind    string `toml:"long_kind,omitempty" json:"long_kind,omitempty"`
+	LongCommand string `toml:"long_command,omitempty" json:"long_command,omitempty"`
+	Repeat      bool   `toml:"repeat,omitempty" json:"repeat,omitempty"`
+	X           int    `toml:"x,omitempty" json:"x,omitempty"`
+	Y           int    `toml:"y,omitempty" json:"y,omitempty"`
+	W           int    `toml:"w,omitempty" json:"w,omitempty"`
+	H           int    `toml:"h,omitempty" json:"h,omitempty"`
+	Span        int    `toml:"span,omitempty" json:"span,omitempty"`
 }
 
 // Store provides thread-safe access and persistence for Config.
@@ -133,11 +140,14 @@ func DefaultPath() string {
 func Default() Config {
 	return Config{
 		Server: ServerConfig{
-			Host:           "0.0.0.0",
-			HTTPSPort:      8443,
-			HTTPHelperPort: 8442,
-			TelemetryMs:    1500,
-			AllowShellExec: true,
+			Host:            "0.0.0.0",
+			HTTPSPort:       8443,
+			HTTPHelperPort:  8442,
+			TelemetryMs:     1500,
+			AllowShellExec:  true,
+			TokenTTLDays:    90,
+			WSIdleHours:     12,
+			ShellTimeoutSec: 30,
 		},
 		Theme: ThemeConfig{
 			Mode:       "auto",
@@ -265,6 +275,15 @@ func (s *Store) Reload() error {
 	if cfg.Server.TelemetryMs < 250 {
 		cfg.Server.TelemetryMs = 1500
 	}
+	if cfg.Server.TokenTTLDays <= 0 {
+		cfg.Server.TokenTTLDays = 90
+	}
+	if cfg.Server.WSIdleHours <= 0 {
+		cfg.Server.WSIdleHours = 12
+	}
+	if cfg.Server.ShellTimeoutSec <= 0 {
+		cfg.Server.ShellTimeoutSec = 30
+	}
 	if cfg.Webcam.FFmpegBinary == "" {
 		cfg.Webcam.FFmpegBinary = "ffmpeg"
 	}
@@ -284,17 +303,44 @@ func (s *Store) Reload() error {
 	return nil
 }
 
+// Redacted returns a copy of Config safe for API responses and WebSocket broadcasts,
+// stripping all secret fields (such as Discord.ClientSecret).
+func (c Config) Redacted() Config {
+	c.Discord.ClientSecretSet = c.Discord.ClientSecret != ""
+	c.Discord.ClientSecret = ""
+	return c
+}
+
+// GetRedacted returns a thread-safe redacted copy of the current Config.
+func (s *Store) GetRedacted() Config {
+	return s.Get().Redacted()
+}
+
 func (s *Store) Save(cfg Config) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
+	// Preserve existing ClientSecret if omitted in an API update
+	s.mu.RLock()
+	existingSecret := s.cfg.Discord.ClientSecret
+	s.mu.RUnlock()
+	if cfg.Discord.ClientSecret == "" && existingSecret != "" {
+		cfg.Discord.ClientSecret = existingSecret
+	}
+	cfg.Discord.ClientSecretSet = false
+
+	// Rotate backups (up to 3) before overwriting an existing config
+	if _, err := os.Stat(s.path); err == nil {
+		s.rotateBackups()
+	}
+
 	var buf bytes.Buffer
 	enc := toml.NewEncoder(&buf)
 	if err := enc.Encode(cfg); err != nil {
 		return fmt.Errorf("encode config: %w", err)
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, s.path); err != nil {
@@ -304,6 +350,92 @@ func (s *Store) Save(cfg Config) error {
 	s.cfg = cfg
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *Store) rotateBackups() {
+	const maxBackups = 3
+	for i := maxBackups; i >= 2; i-- {
+		prev := fmt.Sprintf("%s.bak.%d", s.path, i-1)
+		next := fmt.Sprintf("%s.bak.%d", s.path, i)
+		if _, err := os.Stat(prev); err == nil {
+			_ = os.Rename(prev, next)
+		}
+	}
+	if data, err := os.ReadFile(s.path); err == nil {
+		_ = os.WriteFile(s.path+".bak.1", data, 0o600)
+	}
+}
+
+// HasBackup reports whether at least one config backup exists.
+func (s *Store) HasBackup() bool {
+	_, err := os.Stat(s.path + ".bak.1")
+	return err == nil
+}
+
+// RestoreBackup restores the most recent backup (config.toml.bak.1) and reloads it.
+func (s *Store) RestoreBackup() error {
+	bak := s.path + ".bak.1"
+	data, err := os.ReadFile(bak)
+	if err != nil {
+		return fmt.Errorf("no backup available: %w", err)
+	}
+	var testCfg Config
+	if _, err := toml.Decode(string(data), &testCfg); err != nil {
+		return fmt.Errorf("backup is invalid TOML: %w", err)
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	return s.Reload()
+}
+
+// EnsureSecurePermissions audits sensitive files and directories under dir,
+// tightening overly broad permissions to 0700 (dirs) / 0600 (files).
+func EnsureSecurePermissions(dir string) []string {
+	var fixed []string
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		if info.Mode().Perm()&0o077 != 0 {
+			if os.Chmod(dir, 0o700) == nil {
+				fixed = append(fixed, dir+" (0700)")
+			}
+		}
+	}
+	certsDir := filepath.Join(dir, "certs")
+	if info, err := os.Stat(certsDir); err == nil && info.IsDir() {
+		if info.Mode().Perm()&0o077 != 0 {
+			if os.Chmod(certsDir, 0o700) == nil {
+				fixed = append(fixed, certsDir+" (0700)")
+			}
+		}
+	}
+	sensitiveFiles := []string{
+		filepath.Join(dir, "config.toml"),
+		filepath.Join(dir, "config.toml.bak.1"),
+		filepath.Join(dir, "config.toml.bak.2"),
+		filepath.Join(dir, "config.toml.bak.3"),
+		filepath.Join(dir, "devices.json"),
+		filepath.Join(dir, "cli.token"),
+		filepath.Join(dir, "discord_token.json"),
+		filepath.Join(dir, "audit.log"),
+		filepath.Join(certsDir, "ca.key"),
+		filepath.Join(certsDir, "server.key"),
+	}
+	for _, p := range sensitiveFiles {
+		info, err := os.Stat(p)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			if os.Chmod(p, 0o600) == nil {
+				fixed = append(fixed, p+" (0600)")
+			}
+		}
+	}
+	return fixed
 }
 
 // FindButton looks up a configured button by ID so actions cannot execute arbitrary commands.

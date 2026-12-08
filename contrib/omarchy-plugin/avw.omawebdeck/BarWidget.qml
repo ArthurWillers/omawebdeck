@@ -13,10 +13,19 @@ BarWidget {
   property bool popupOpen: false
   property bool serverRunning: false
   property bool obsRunning: false
+  property bool obsVcam: false
+  property bool obsRec: false
+  property bool obsStream: false
   property bool camLive: false
-  property int receiverCount: 0
+  property bool copied: false
   property string deckUrl: "https://127.0.0.1:8443"
+  property string pendingId: ""
+  property string pendingName: ""
+  property string pendingCode: ""
+  property string pendingIp: ""
 
+  readonly property bool hasPendingPair: pendingId.length > 0 && pendingCode.length > 0
+  readonly property bool isLive: camLive || obsRec || obsStream || hasPendingPair
   readonly property string helperBin: String(Qt.resolvedUrl("bin/omawebdeck-ctl")).replace(/^file:\/\//, "")
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -37,6 +46,14 @@ BarWidget {
     refreshDelay.restart()
   }
 
+  function obsDesc() {
+    if (root.obsRec) return strings.t("status.obs_rec")
+    if (root.obsStream) return strings.t("status.obs_stream")
+    if (root.obsVcam) return strings.t("status.obs_vcam")
+    if (root.obsRunning) return strings.t("status.obs_on")
+    return strings.t("status.obs_off")
+  }
+
   Process {
     id: statusProc
     command: [root.helperBin, "status"]
@@ -51,8 +68,14 @@ BarWidget {
           if (k === "running") root.serverRunning = (v === "1")
           else if (k === "obs") root.obsRunning = (v === "1")
           else if (k === "cam_live") root.camLive = (v === "1")
-          else if (k === "receivers") root.receiverCount = parseInt(v, 10) || 0
+          else if (k === "obs_vcam") root.obsVcam = (v === "1")
+          else if (k === "obs_rec") root.obsRec = (v === "1")
+          else if (k === "obs_stream") root.obsStream = (v === "1")
           else if (k === "url" && /^https?:\/\/[A-Za-z0-9._:-]+$/.test(v)) root.deckUrl = v
+          else if (k === "pending_id") root.pendingId = v
+          else if (k === "pending_name") root.pendingName = v
+          else if (k === "pending_code") root.pendingCode = v
+          else if (k === "pending_ip") root.pendingIp = v
         }
       }
     }
@@ -63,6 +86,13 @@ BarWidget {
     interval: 700
     repeat: false
     onTriggered: root.refresh()
+  }
+
+  Timer {
+    id: copiedTimer
+    interval: 1500
+    repeat: false
+    onTriggered: root.copied = false
   }
 
   Timer {
@@ -78,14 +108,18 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.obsRunning ? "\u{F0100}" : (root.serverRunning ? "\u{F011C}" : "\u{F011D}")
-    active: root.obsRunning || root.camLive
-    tooltipText: root.obsRunning
-      ? strings.t("tooltip.live").arg("OBS")
-      : (root.serverRunning ? strings.t("tooltip.online") : strings.t("tooltip.offline"))
+    text: root.isLive ? "\u{F0100}" : (root.serverRunning ? "\u{F011C}" : "\u{F011D}")
+    active: root.isLive
+    tooltipText: root.camLive
+      ? strings.t("tooltip.live").arg("Cam")
+      : (root.obsRec || root.obsStream
+        ? strings.t("tooltip.live").arg("OBS")
+        : (root.serverRunning ? strings.t("tooltip.online") : strings.t("tooltip.offline")))
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
         root.refresh()
+      } else if (mouseButton === Qt.MiddleButton) {
+        root.runAction("open-setup")
       } else {
         root.popupOpen = !root.popupOpen
         if (root.popupOpen) root.refresh()
@@ -99,7 +133,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(280))
+    contentWidth: popup.fittedContentWidth(Style.space(310))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
@@ -107,88 +141,218 @@ BarWidget {
       width: parent.width
       spacing: Style.space(8)
 
+      Item {
+        width: parent.width
+        height: Math.max(headerRow.implicitHeight, statusPill.implicitHeight)
+
+        Row {
+          id: headerRow
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: Style.space(8)
+
+          Text {
+            textFormat: Text.PlainText
+            text: root.isLive ? "\u{F0100}" : "\u{F011C}"
+            color: root.isLive ? Commons.Color.urgent : Commons.Color.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.subtitle
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            text: strings.t("title")
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+            anchors.verticalCenter: parent.verticalCenter
+          }
+        }
+
+        Rectangle {
+          id: statusPill
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          implicitWidth: pillText.implicitWidth + Style.space(12)
+          implicitHeight: pillText.implicitHeight + Style.space(4)
+          radius: Style.cornerRadius
+          color: "transparent"
+          border.width: 1
+          border.color: root.isLive
+            ? Commons.Color.urgent
+            : (root.serverRunning ? Commons.Color.accent : Commons.Color.popups.border)
+
+          Text {
+            id: pillText
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: root.isLive
+              ? strings.t("badge.live")
+              : (root.serverRunning ? strings.t("badge.online") : strings.t("badge.offline"))
+            color: root.isLive
+              ? Commons.Color.urgent
+              : (root.serverRunning ? Commons.Color.accent : Commons.Color.popups.text)
+            opacity: root.serverRunning || root.isLive ? 1.0 : 0.6
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+          }
+        }
+      }
+
+      PanelSeparator { width: parent.width }
+
+      Rectangle {
+        width: parent.width
+        height: pairReqCol.implicitHeight + Style.space(16)
+        visible: root.hasPendingPair
+        radius: Style.cornerRadius
+        color: "transparent"
+        border.width: 1
+        border.color: Commons.Color.accent
+
+        Column {
+          id: pairReqCol
+          anchors.fill: parent
+          anchors.margins: Style.space(8)
+          spacing: Style.space(6)
+
+          Text {
+            text: "PAIR REQUEST: " + root.pendingName + " (" + root.pendingIp + ")"
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            elide: Text.ElideRight
+            width: parent.width
+          }
+
+          Text {
+            text: "CODE: " + (root.pendingCode.length === 6 ? root.pendingCode.slice(0, 3) + " " + root.pendingCode.slice(3) : root.pendingCode)
+            color: Commons.Color.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.subtitle
+            font.bold: true
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.space(6)
+
+            Button {
+              width: (parent.width - parent.spacing) / 2
+              bordered: true
+              active: true
+              text: "APPROVE"
+              onClicked: {
+                var id = root.pendingId
+                root.pendingId = ""
+                root.pendingCode = ""
+                root.runAction("approve-pair " + id)
+              }
+            }
+
+            Button {
+              width: (parent.width - parent.spacing) / 2
+              bordered: true
+              text: "DENY"
+              onClicked: {
+                var id = root.pendingId
+                root.pendingId = ""
+                root.pendingCode = ""
+                root.runAction("deny-pair " + id)
+              }
+            }
+          }
+        }
+      }
+
+      Toggle {
+        width: parent.width
+        label: strings.t("toggle.server")
+        description: root.serverRunning
+          ? (root.camLive ? strings.t("status.cam_live") + " · " + root.deckUrl : root.deckUrl)
+          : strings.t("toggle.server_off")
+        checked: root.serverRunning
+        onClicked: {
+          root.serverRunning = !root.serverRunning
+          root.runAction("toggle-server")
+        }
+      }
+
+      Toggle {
+        width: parent.width
+        label: strings.t("toggle.obs")
+        description: root.obsDesc()
+        checked: root.obsRunning
+        onClicked: {
+          root.obsRunning = !root.obsRunning
+          root.runAction("toggle-obs")
+        }
+      }
+
+      PanelSeparator {
+        width: parent.width
+        visible: root.serverRunning
+      }
+
       Row {
         width: parent.width
-        spacing: Style.space(8)
-
-        Text {
-          textFormat: Text.PlainText
-          text: root.obsRunning ? "\u{F0100}" : "\u{F011C}"
-          color: root.obsRunning ? Commons.Color.urgent : Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.subtitle
-        }
-
-        Text {
-          textFormat: Text.PlainText
-          text: strings.t("title")
-          color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.subtitle
-          font.bold: true
-        }
-      }
-
-      Text {
-        textFormat: Text.PlainText
-        text: (root.serverRunning ? strings.t("status.server_on") : strings.t("status.server_off"))
-          + " · "
-          + (root.obsRunning ? strings.t("status.obs_on") : strings.t("status.obs_off"))
-        color: Commons.Color.popups.text
-        font.family: Style.font.family
-        font.pixelSize: Style.font.body
-        wrapMode: Text.WordWrap
-        width: parent.width
-      }
-
-      Text {
-        textFormat: Text.PlainText
         visible: root.serverRunning
-        text: root.deckUrl
-        color: Commons.Color.popups.text
-        opacity: 0.7
-        font.family: Style.font.family
-        font.pixelSize: Style.font.body
-        elide: Text.ElideRight
-        width: parent.width
-      }
+        spacing: Style.space(6)
 
-      Button {
-        width: parent.width
-        text: root.serverRunning ? strings.t("btn.stop_server") : strings.t("btn.start_server")
-        onClicked: root.runAction("toggle-server")
-      }
+        Button {
+          width: (parent.width - parent.spacing) / 2
+          bordered: true
+          iconText: "\u{F056E}"
+          text: strings.t("btn.open_setup")
+          onClicked: {
+            root.close()
+            root.runAction("open-setup")
+          }
+        }
 
-      Button {
-        width: parent.width
-        text: root.obsRunning ? strings.t("btn.stop_obs") : strings.t("btn.start_obs")
-        onClicked: root.runAction("toggle-obs")
-      }
-
-      Button {
-        width: parent.width
-        text: strings.t("btn.open_setup")
-        onClicked: {
-          root.close()
-          root.runAction("open-setup")
+        Button {
+          width: (parent.width - parent.spacing) / 2
+          bordered: true
+          iconText: "\u{F0208}"
+          text: strings.t("btn.open_receiver")
+          onClicked: {
+            root.close()
+            root.runAction("open-receiver")
+          }
         }
       }
 
-      Button {
+      Row {
         width: parent.width
-        text: strings.t("btn.open_receiver")
-        onClicked: {
-          root.close()
-          root.runAction("open-receiver")
-        }
-      }
+        visible: root.serverRunning
+        spacing: Style.space(6)
 
-      Button {
-        width: parent.width
-        text: strings.t("btn.open_agent")
-        onClicked: {
-          root.close()
-          root.runAction("open-agent")
+        Button {
+          width: (parent.width - parent.spacing) / 2
+          bordered: true
+          active: root.copied
+          iconText: "\u{F018F}"
+          text: root.copied ? strings.t("btn.copied") : strings.t("btn.copy_url")
+          onClicked: {
+            root.runAction("copy-url")
+            root.copied = true
+            copiedTimer.restart()
+          }
+        }
+
+        Button {
+          width: (parent.width - parent.spacing) / 2
+          bordered: true
+          iconText: "\u{F03CC}"
+          text: strings.t("btn.open_deck")
+          onClicked: {
+            root.close()
+            root.runAction("open-deck")
+          }
         }
       }
     }

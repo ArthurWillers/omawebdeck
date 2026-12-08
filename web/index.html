@@ -203,8 +203,23 @@
       <button class="dock-btn" data-view="deck">DECK</button>
       <button class="dock-btn" data-view="cam">CAM</button>
       <button class="dock-btn" data-view="clock">CLK</button>
+      <span id="clients-badge" class="chip" style="font-size:10px;padding:2px 6px;" hidden>1</span>
       <span class="conn-dot" id="conn-dot" title="WebSocket status"></span>
     </nav>
+
+    <div id="pair-overlay" class="saver-overlay" hidden style="background:rgba(10,11,16,0.94);z-index:900;display:none;align-items:center;justify-content:center;padding:20px;">
+      <div class="panel" style="max-width:400px;width:100%;padding:20px;border:1px solid var(--accent);">
+        <div class="ctrl-label" style="color:var(--accent);margin-bottom:8px;">OMAWEBDECK // DEVICE PAIRING</div>
+        <input id="pair-device-name" class="ctrl-select" placeholder="Device name (e.g. iPhone 13)" style="width:100%;margin-bottom:8px;">
+        <button id="btn-pair-request" class="chip-btn chip-accent" style="width:100%;padding:12px;margin-bottom:10px;font-weight:700;">REQUEST PAIRING (6-DIGIT CODE)</button>
+        <div id="pair-code-box" hidden style="text-align:center;padding:12px;margin-bottom:10px;border:1px dashed var(--accent);border-radius:6px;">
+          <div class="muted-text" style="font-size:11px;margin-bottom:4px;">CONFIRM THIS CODE IN THE OMARCHY BAR PLUGIN:</div>
+          <div id="pair-code-val" style="font-size:28px;font-weight:800;letter-spacing:0.18em;color:var(--accent);">--- ---</div>
+          <div class="muted-text" style="font-size:11px;margin-top:4px;">Waiting for desktop approval...</div>
+        </div>
+        <div id="pair-err" class="muted-text" style="color:var(--red);margin-top:8px;" hidden></div>
+      </div>
+    </div>
 
     <div id="toast" class="toast" hidden></div>
     <div id="screensaver-overlay" class="saver-overlay" hidden></div>

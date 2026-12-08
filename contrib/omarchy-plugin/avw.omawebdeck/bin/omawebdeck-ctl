@@ -2,6 +2,37 @@
 set -euo pipefail
 
 cmd="${1:-status}"
+cfg_dir="${XDG_CONFIG_HOME:-$HOME/.config}/omawebdeck"
+tok_file="$cfg_dir/cli.token"
+ca_file="$cfg_dir/certs/ca.crt"
+
+api_curl() {
+  local path="$1"
+  local args=(-sf --max-time 1)
+  if [[ -f "$ca_file" ]]; then
+    args+=(--cacert "$ca_file")
+  else
+    args+=(-k)
+  fi
+  if [[ -f "$tok_file" ]]; then
+    local tok
+    tok=$(tr -d '\r\n' < "$tok_file" 2>/dev/null || true)
+    if [[ -n "$tok" ]]; then
+      args+=(-H "Authorization: Bearer $tok")
+    fi
+  fi
+  curl "${args[@]}" "https://127.0.0.1:8443${path}" 2>/dev/null || true
+}
+
+get_url() {
+  local info
+  info=$(api_curl "/api/info")
+  if [[ -n "$info" ]] && command -v jq >/dev/null 2>&1; then
+    jq -r '.https_url // "https://127.0.0.1:8443"' <<< "$info" 2>/dev/null || echo "https://127.0.0.1:8443"
+  else
+    echo "https://127.0.0.1:8443"
+  fi
+}
 
 case "$cmd" in
   status)
@@ -14,23 +45,43 @@ case "$cmd" in
       obs_on=1
     fi
     cam_live=0
-    receivers=0
+    obs_vcam=0
+    obs_rec=0
+    obs_stream=0
     url="https://127.0.0.1:8443"
+    pending_id=""
+    pending_name=""
+    pending_code=""
+    pending_ip=""
+
     if [[ "$running" -eq 1 ]]; then
-      info=$(curl -s --max-time 1 http://127.0.0.1:8442/api/info 2>/dev/null || true)
-      if [[ -n "$info" ]]; then
-        parsed=$(python3 -c '
-import sys, json
-try:
-    d = json.loads(sys.stdin.read())
-    print(d.get("https_url", "https://127.0.0.1:8443"))
-except Exception:
-    print("https://127.0.0.1:8443")
-' <<< "$info" 2>/dev/null || echo "https://127.0.0.1:8443")
-        url="$parsed"
+      info=$(api_curl "/api/info")
+      if [[ -n "$info" ]] && command -v jq >/dev/null 2>&1; then
+        url=$(jq -r '.https_url // "https://127.0.0.1:8443"' <<< "$info" 2>/dev/null || echo "$url")
+        if [[ "$(jq -r '.webcam.live // false' <<< "$info" 2>/dev/null)" == "true" ]]; then
+          cam_live=1
+        fi
+      fi
+      pending_json=$(api_curl "/api/pair/pending")
+      if [[ -n "$pending_json" ]] && command -v jq >/dev/null 2>&1; then
+        pending_id=$(jq -r '.requests[0].id // ""' <<< "$pending_json" 2>/dev/null || true)
+        pending_name=$(jq -r '.requests[0].device_name // ""' <<< "$pending_json" 2>/dev/null || true)
+        pending_code=$(jq -r '.requests[0].code // ""' <<< "$pending_json" 2>/dev/null || true)
+        pending_ip=$(jq -r '.requests[0].remote_ip // ""' <<< "$pending_json" 2>/dev/null || true)
+      fi
+      if [[ "$obs_on" -eq 1 ]]; then
+        obs_json=$(api_curl "/api/obs/status")
+        if [[ -n "$obs_json" ]] && command -v jq >/dev/null 2>&1; then
+          [[ "$(jq -r '.virtual_cam // false' <<< "$obs_json" 2>/dev/null)" == "true" ]] && obs_vcam=1
+          [[ "$(jq -r '.recording // false' <<< "$obs_json" 2>/dev/null)" == "true" ]] && obs_rec=1
+          [[ "$(jq -r '.streaming // false' <<< "$obs_json" 2>/dev/null)" == "true" ]] && obs_stream=1
+        fi
       fi
     fi
-    printf "running=%d\nobs=%d\ncam_live=%d\nreceivers=%d\nurl=%s\n" "$running" "$obs_on" "$cam_live" "$receivers" "$url"
+
+    printf "running=%d\nobs=%d\ncam_live=%d\nobs_vcam=%d\nobs_rec=%d\nobs_stream=%d\nurl=%s\npending_id=%s\npending_name=%s\npending_code=%s\npending_ip=%s\n" \
+      "$running" "$obs_on" "$cam_live" "$obs_vcam" "$obs_rec" "$obs_stream" "$url" \
+      "$pending_id" "$pending_name" "$pending_code" "$pending_ip"
     ;;
 
   toggle-server)
@@ -50,15 +101,51 @@ except Exception:
     ;;
 
   open-setup)
-    xdg-open "http://127.0.0.1:8442/setup" >/dev/null 2>&1 &
+    xdg-open "https://127.0.0.1:8443/setup" >/dev/null 2>&1 &
     ;;
 
   open-receiver)
-    xdg-open "http://127.0.0.1:8442/cam-receiver" >/dev/null 2>&1 &
+    xdg-open "https://127.0.0.1:8443/cam-receiver" >/dev/null 2>&1 &
     ;;
 
-  open-agent)
-    cd "${XDG_CONFIG_HOME:-$HOME/.config}/omawebdeck" 2>/dev/null || cd "$HOME"
-    exec omarchy agent prompt "Use a skill omawebdeck (~/.gemini/config/skills/omawebdeck/SKILL.md) para me ajudar a organizar, personalizar e editar as páginas, botões, temas e configurações do OmaWebDeck em ~/.config/omawebdeck/config.toml. Sempre rode 'omawebdeck reload' após salvar para atualizar o iPhone ao vivo."
+  open-deck)
+    xdg-open "$(get_url)" >/dev/null 2>&1 &
+    ;;
+
+  copy-url)
+    if command -v wl-copy >/dev/null 2>&1; then
+      printf '%s' "$(get_url)" | wl-copy
+    fi
+    ;;
+
+  copy-pair-token)
+    tok=$(journalctl --user -u omawebdeck.service -n 60 --no-pager 2>/dev/null \
+      | grep "Pairing Token (TTY)" | tail -n 1 | awk -F': ' '{print $2}' | tr -d '\r\n ' || true)
+    if [[ -n "$tok" ]] && command -v wl-copy >/dev/null 2>&1; then
+      printf '%s' "$tok" | wl-copy
+    fi
+    ;;
+
+  pair-qr)
+    tok=$(journalctl --user -u omawebdeck.service -n 60 --no-pager 2>/dev/null \
+      | grep "Pairing Token (TTY)" | tail -n 1 | awk -F': ' '{print $2}' | tr -d '\r\n ' || true)
+    if [[ -n "$tok" ]] && command -v omawebdeck >/dev/null 2>&1; then
+      printf '%s\n' "$tok" | omawebdeck pair-qr "$cfg_dir/pair-qr.png"
+    fi
+    ;;
+
+  approve-pair|deny-pair)
+    req_id="${2:-}"
+    if [[ -n "$req_id" ]]; then
+      approve_val="true"
+      [[ "$cmd" == "deny-pair" ]] && approve_val="false"
+      args=(-sf --max-time 2 -X POST -H "Content-Type: application/json" -d "{\"id\":\"$req_id\",\"approve\":$approve_val}")
+      [[ -f "$ca_file" ]] && args+=(--cacert "$ca_file") || args+=(-k)
+      if [[ -f "$tok_file" ]]; then
+        tok=$(tr -d '\r\n' < "$tok_file" 2>/dev/null || true)
+        [[ -n "$tok" ]] && args+=(-H "Authorization: Bearer $tok")
+      fi
+      curl "${args[@]}" "https://127.0.0.1:8443/api/pair/approve" >/dev/null 2>&1 || true
+    fi
     ;;
 esac

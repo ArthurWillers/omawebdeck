@@ -690,17 +690,71 @@
       state.tileIdx = -1;
       renderEditor();
     };
+    if ($("btn-tile-test")) {
+      $("btn-tile-test").onclick = async () => {
+        const p = currentPage();
+        if (!p || state.tileIdx < 0) return;
+        const b = p.buttons[state.tileIdx];
+        const stEl = $("tile-test-status");
+        if (!b || !b.id) return;
+        try {
+          const resp = await apiFetch("/api/config/test-button", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ button_id: b.id }),
+          });
+          const data = await resp.json();
+          stEl.textContent = resp.ok ? `Executed: ${data.label || b.id}` : `Failed: ${data.error || resp.status}`;
+        } catch (err) {
+          stEl.textContent = "Error: " + (err.message || err);
+        }
+      };
+    }
+  }
+
+  function getAuthToken() {
+    return localStorage.getItem("owd_token") || "";
+  }
+
+  function apiFetch(url, opts = {}) {
+    const tok = getAuthToken();
+    const headers = Object.assign({}, opts.headers || {});
+    if (tok) headers["Authorization"] = "Bearer " + tok;
+    return fetch(url, Object.assign({}, opts, { headers }));
+  }
+
+  function validateConfigObject(cfgObj) {
+    if (!cfgObj || typeof cfgObj !== "object") return "Config must be a JSON object";
+    if (!Array.isArray(cfgObj.pages)) return "Config must contain 'pages' array";
+    const seenIDs = new Set();
+    for (const p of cfgObj.pages) {
+      if (!p.id) return "Every page needs an 'id'";
+      for (const b of (p.buttons || [])) {
+        if (!b.id) return `Button in page '${p.id}' is missing 'id'`;
+        if (seenIDs.has(b.id)) return `Duplicate button id: '${b.id}'`;
+        seenIDs.add(b.id);
+      }
+    }
+    return null;
   }
 
   async function saveConfig(cfgObj, statusEl) {
+    const errMsg = validateConfigObject(cfgObj);
+    if (errMsg) {
+      statusEl.textContent = "Validation error: " + errMsg;
+      return;
+    }
     try {
-      const resp = await fetch("/api/config", {
+      const resp = await apiFetch("/api/config", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(cfgObj),
       });
-      if (!resp.ok) throw new Error(await resp.text());
-      statusEl.textContent = "Saved to config.toml and pushed live to connected phones.";
+      if (!resp.ok) {
+        const txt = await resp.text();
+        throw new Error(txt);
+      }
+      statusEl.textContent = "Saved to config.toml (previous version backed up) and pushed live.";
       await loadAll();
     } catch (err) {
       statusEl.textContent = "Error: " + (err.message || err);
@@ -718,12 +772,140 @@
     }
   };
   $("btn-reload-cfg").onclick = () => loadAll();
+  if ($("btn-restore-cfg")) {
+    $("btn-restore-cfg").onclick = async () => {
+      try {
+        const resp = await apiFetch("/api/config/restore", { method: "POST" });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || resp.status);
+        $("cfg-status").textContent = "Restored previous backup and pushed live.";
+        await loadAll();
+      } catch (err) {
+        $("cfg-status").textContent = "Restore error: " + (err.message || err);
+      }
+    };
+  }
+
+  if ($("btn-setup-pair")) {
+    $("btn-setup-pair").onclick = async () => {
+      const tok = ($("setup-pair-token").value || "").trim();
+      const name = ($("setup-pair-name").value || "").trim() || (/iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser");
+      const stEl = $("setup-pair-status");
+      if (!tok) {
+        stEl.textContent = "Enter the pairing token or recovery code.";
+        return;
+      }
+      try {
+        const resp = await fetch("/api/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: tok, device_name: name }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.token) {
+          stEl.textContent = "Error: " + (data.error || resp.status);
+          return;
+        }
+        localStorage.setItem("owd_token", data.token);
+        $("setup-pair-token").value = "";
+        stEl.textContent = `Paired as "${data.device.name}" (${data.device.id}).`;
+        await loadAll();
+      } catch (err) {
+        stEl.textContent = "Error: " + (err.message || err);
+      }
+    };
+  }
+
+  if ($("btn-revoke-all")) {
+    $("btn-revoke-all").onclick = async () => {
+      await apiFetch("/api/devices/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ all: true }),
+      });
+      await loadDevices();
+    };
+  }
+
+  async function loadQR(imgEl, target) {
+    if (!imgEl) return;
+    try {
+      const resp = await apiFetch(`/api/qr?target=${target}`);
+      if (!resp.ok) return;
+      const blob = await resp.blob();
+      imgEl.src = URL.createObjectURL(blob);
+    } catch {}
+  }
+
+  async function loadDevices() {
+    const listEl = $("devices-list");
+    const sumEl = $("devices-summary");
+    if (!listEl) return;
+    try {
+      const resp = await apiFetch("/api/devices");
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const devs = data.devices || [];
+      sumEl.textContent = `${devs.length} paired device(s) · ${data.ws_clients || 0} active WebSocket(s)`;
+      if (devs.length === 0) {
+        listEl.innerHTML = `<div class="muted-text">No paired devices yet (desktop localhost access is enabled until the first device pairs).</div>`;
+        return;
+      }
+      listEl.innerHTML = "";
+      for (const d of devs) {
+        const row = document.createElement("div");
+        row.className = "panel-head";
+        row.style.cssText = "padding:8px 0;border-bottom:1px solid var(--border);";
+        const last = d.last_used_at ? new Date(d.last_used_at).toLocaleString() : "--";
+        row.innerHTML = `
+          <div>
+            <b>${d.name}</b> <code style="font-size:11px;">${d.id}</code>${d.id === data.current_device ? ' <span class="chip chip-accent">THIS</span>' : ""}
+            <div class="muted-text" style="font-size:11px;">IP: ${d.last_ip || "--"} · Last used: ${last}</div>
+          </div>
+          <button class="chip-btn" style="border-color:var(--red);color:var(--red);">REVOKE</button>
+        `;
+        row.querySelector("button").onclick = async () => {
+          await apiFetch("/api/devices/revoke", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: d.id }),
+          });
+          await loadDevices();
+        };
+        listEl.appendChild(row);
+      }
+    } catch {}
+  }
 
   async function loadAll() {
+    if (location.hash && location.hash.startsWith("#pair=")) {
+      const tok = decodeURIComponent(location.hash.slice(6)).trim();
+      history.replaceState(null, "", location.pathname + location.search);
+      if (tok) {
+        const name = /iPhone|iPad/.test(navigator.userAgent) ? "iPhone" : "Browser";
+        try {
+          const r = await fetch("/api/pair", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: tok, device_name: name }),
+          });
+          const d = await r.json();
+          if (r.ok && d.token) localStorage.setItem("owd_token", d.token);
+        } catch {}
+      }
+    }
     const [infoResp, cfgResp] = await Promise.all([
-      fetch("/api/info"),
-      fetch("/api/config"),
+      apiFetch("/api/info"),
+      apiFetch("/api/config"),
     ]);
+    if (infoResp.status === 401 || cfgResp.status === 401) {
+      document.querySelectorAll(".setup-tab").forEach((t) => t.classList.remove("active"));
+      if ($("tab-pair")) $("tab-pair").classList.add("active");
+      if ($("setup-pair-status")) {
+        $("setup-pair-status").textContent = "Authorization required: enter the pairing token from your desktop terminal above.";
+      }
+      return;
+    }
     const info = await infoResp.json();
     const cfg = await cfgResp.json();
 
@@ -734,20 +916,26 @@
     $("setup-omarchy-badge").textContent = info.omarchy_detected
       ? `PC: ${(desktopPal.name || "").toUpperCase()} (OMARCHY)`
       : "PC: PRESET";
-    $("url-http").textContent = info.http_helper_url;
+    $("url-http").textContent = info.http_helper_url + "/ca-setup";
     $("url-https").textContent = info.https_url;
     $("all-ips").textContent = `Detected IPs: ${(info.local_ips || []).join(", ")}`;
+    if ($("ca-fingerprint")) $("ca-fingerprint").textContent = info.ca_fingerprint || "--";
     $("cfg-path").textContent = info.config_path;
+    if ($("btn-restore-cfg")) $("btn-restore-cfg").disabled = !info.has_backup;
+
+    loadQR($("qr-http-img"), "http");
+    loadQR($("qr-https-img"), "https");
+    loadDevices();
 
     const cam = info.webcam;
     $("v4l2-diag").innerHTML = cam.device_ready
       ? `<b>v4l2loopback:</b> READY on <code>${cam.device}</code>`
       : `<b>v4l2loopback:</b> NOT LOADED<br>${cam.setup_hint || ""}`;
 
-    const obsUrl = `http://127.0.0.1:${(cfg.server && cfg.server.http_helper_port) || 8442}/cam-receiver`;
+    const obsUrl = `${info.https_url}/cam-receiver`;
     $("url-obs").textContent = obsUrl;
     if ($("url-battery")) {
-      $("url-battery").textContent = `${info.http_helper_url}/api/phone/battery?pct=85&charging=1`;
+      $("url-battery").textContent = `${info.https_url}/api/phone/battery`;
     }
     $("btn-copy-obs").onclick = () => {
       navigator.clipboard.writeText(obsUrl).then(() => {

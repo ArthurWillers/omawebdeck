@@ -2,9 +2,9 @@ package system
 
 import (
 	"fmt"
-	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/avw/omawebdeck/internal/config"
 )
@@ -29,9 +29,9 @@ func ExecuteButton(cfg config.Config, btn config.Button) error {
 		case "toggle-mic":
 			return ToggleMute("@DEFAULT_AUDIO_SOURCE@")
 		case "vol-up":
-			return exec.Command("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+").Run()
+			return runCommandGroup(3*time.Second, "wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+")
 		case "vol-down":
-			return exec.Command("wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-").Run()
+			return runCommandGroup(3*time.Second, "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-")
 		default:
 			return fmt.Errorf("unknown audio command %q", btn.Command)
 		}
@@ -43,11 +43,14 @@ func ExecuteButton(cfg config.Config, btn config.Button) error {
 		if !cfg.Server.AllowShellExec {
 			return fmt.Errorf("shell execution is disabled in config.toml")
 		}
-		cmd := exec.Command("sh", "-c", btn.Command)
-		if err := cmd.Start(); err != nil {
-			return err
+		timeoutSec := cfg.Server.ShellTimeoutSec
+		if timeoutSec <= 0 {
+			timeoutSec = 30
 		}
-		go func() { _ = cmd.Wait() }()
+		// Run asynchronously with bounded timeout, process-group kill, clean env, and capped output.
+		go func() {
+			_ = runCommandGroup(time.Duration(timeoutSec)*time.Second, "sh", "-c", btn.Command)
+		}()
 		return nil
 
 	default:

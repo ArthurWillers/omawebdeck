@@ -2,9 +2,17 @@ package system
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -14,12 +22,17 @@ type MediaState struct {
 	Status    string `json:"status,omitempty"` // Playing, Paused, Stopped
 	Title     string `json:"title,omitempty"`
 	Artist    string `json:"artist,omitempty"`
+	ArtID     string `json:"art_id,omitempty"`
 }
 
 var (
 	reStatus = regexp.MustCompile(`^s\s+"([^"]+)"`)
 	reTitle  = regexp.MustCompile(`"xesam:title"\s+s\s+"([^"]*)"`)
 	reArtist = regexp.MustCompile(`"xesam:artist"\s+as\s+\d+\s+"([^"]*)"`)
+	reArtURL = regexp.MustCompile(`"mpris:artUrl"\s+s\s+"([^"]*)"`)
+
+	artMu    sync.Mutex
+	artCache = make(map[string]string) // sha256 -> artUrl
 )
 
 func activeMPRISBus() string {
@@ -82,6 +95,17 @@ func ReadMediaState() MediaState {
 		if m := reArtist.FindStringSubmatch(raw); len(m) == 2 {
 			st.Artist = truncate(m[1], 32)
 		}
+		if m := reArtURL.FindStringSubmatch(raw); len(m) == 2 && m[1] != "" {
+			sum := sha256.Sum256([]byte(m[1]))
+			id := hex.EncodeToString(sum[:8])
+			artMu.Lock()
+			if len(artCache) > 32 {
+				artCache = make(map[string]string)
+			}
+			artCache[id] = m[1]
+			artMu.Unlock()
+			st.ArtID = id
+		}
 	}
 	return st
 }
@@ -106,4 +130,53 @@ func ControlMedia(action string) error {
 	defer cancel()
 	return exec.CommandContext(ctx, "busctl", "--user", "call", bus,
 		"/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", method).Run()
+}
+
+// ReadMediaArt safely fetches cached MPRIS album art by opaque hash ID without exposing local file paths.
+func ReadMediaArt(id string) ([]byte, string, bool) {
+	artMu.Lock()
+	rawURL, ok := artCache[id]
+	artMu.Unlock()
+	if !ok || rawURL == "" {
+		return nil, "", false
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return nil, "", false
+	}
+	const maxArt = 2 * 1024 * 1024
+	if u.Scheme == "file" {
+		clean := filepath.Clean(u.Path)
+		home, _ := os.UserHomeDir()
+		if !strings.HasPrefix(clean, filepath.Join(home, ".cache")) && !strings.HasPrefix(clean, "/tmp") {
+			return nil, "", false
+		}
+		f, err := os.Open(clean)
+		if err != nil {
+			return nil, "", false
+		}
+		defer f.Close()
+		data, err := io.ReadAll(io.LimitReader(f, maxArt))
+		if err != nil || len(data) == 0 {
+			return nil, "", false
+		}
+		return data, http.DetectContentType(data), true
+	}
+	if u.Scheme == "https" || u.Scheme == "http" {
+		client := &http.Client{Timeout: 3 * time.Second}
+		resp, err := client.Get(rawURL)
+		if err != nil {
+			return nil, "", false
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil, "", false
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxArt))
+		if err != nil || len(data) == 0 {
+			return nil, "", false
+		}
+		return data, http.DetectContentType(data), true
+	}
+	return nil, "", false
 }

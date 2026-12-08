@@ -32,6 +32,15 @@ type GPUState struct {
 	MemTotMB  int     `json:"mem_total_mb"`
 }
 
+type TelemetrySample struct {
+	CPU     float64 `json:"cpu"`
+	RAM     float64 `json:"ram"`
+	Temp    float64 `json:"temp"`
+	NetRx   float64 `json:"net_rx"`
+	NetTx   float64 `json:"net_tx"`
+	Battery int     `json:"battery"`
+}
+
 // Telemetry holds rich real-time host metrics for dashboards and sparklines.
 type Telemetry struct {
 	OS            string        `json:"os"`
@@ -56,13 +65,15 @@ type Telemetry struct {
 	Hyprland      HyprlandState `json:"hyprland"`
 	Audio         AudioState    `json:"audio"`
 	Media             MediaState    `json:"media"`
-	PhoneBattery      PhoneBattery `json:"phone_battery"`
-	ScreensaverActive bool         `json:"screensaver_active"`
+	PhoneBattery      PhoneBattery      `json:"phone_battery"`
+	ScreensaverActive bool              `json:"screensaver_active"`
+	History           []TelemetrySample `json:"history,omitempty"`
 }
 
 type Collector struct {
-	mu         sync.Mutex
-	hostname   string
+	mu       sync.Mutex
+	hostname string
+	history  []TelemetrySample
 	kernel     string
 	prevTotal  uint64
 	prevIdle   uint64
@@ -111,13 +122,33 @@ func (c *Collector) Collect() Telemetry {
 	go func() { defer wg.Done(); screensaver = ReadScreensaverActive() }()
 	wg.Wait()
 
+	cpu := c.readCPU()
+	temp := readTempC()
+
+	sample := TelemetrySample{
+		CPU:     cpu,
+		RAM:     ramPct,
+		Temp:    temp,
+		NetRx:   rxKBps,
+		NetTx:   txKBps,
+		Battery: batPct,
+	}
+	c.mu.Lock()
+	c.history = append(c.history, sample)
+	if len(c.history) > 60 {
+		c.history = c.history[len(c.history)-60:]
+	}
+	histCopy := make([]TelemetrySample, len(c.history))
+	copy(histCopy, c.history)
+	c.mu.Unlock()
+
 	return Telemetry{
 		OS:                runtime.GOOS,
 		Hostname:          c.hostname,
 		Kernel:            c.kernel,
 		Uptime:            readUptime(),
 		LoadAvg:           readLoadAvg(),
-		CPUPercent:        c.readCPU(),
+		CPUPercent:        cpu,
 		RAMUsedMB:         usedMB,
 		RAMTotalMB:        totalMB,
 		RAMPercent:        ramPct,
@@ -126,7 +157,7 @@ func (c *Collector) Collect() Telemetry {
 		DiskPercent:       diskPct,
 		NetRxKBps:         rxKBps,
 		NetTxKBps:         txKBps,
-		TempC:             readTempC(),
+		TempC:             temp,
 		BatteryPct:        batPct,
 		BatteryStatus:     batStatus,
 		GPU:               gpu,
@@ -136,6 +167,7 @@ func (c *Collector) Collect() Telemetry {
 		Media:             media,
 		PhoneBattery:      phone,
 		ScreensaverActive: screensaver,
+		History:           histCopy,
 	}
 }
 

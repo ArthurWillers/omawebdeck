@@ -84,6 +84,9 @@ func (s *Server) handleCamWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	conn.SetReadLimit(64 << 10)
+	dev := deviceFromCtx(r)
+	s.audit.Log(dev.ID, extractIP(r.RemoteAddr), "cam_ws_connect", role, true)
 
 	id := fmt.Sprintf("%s_%d", role, s.camHub.seq.Add(1))
 	peer := &camPeer{
@@ -177,6 +180,9 @@ func (s *Server) handleCamWS(w http.ResponseWriter, r *http.Request) {
 			}
 		case "transform":
 			if role == "sender" {
+				if sig.Rotate != 0 && sig.Rotate != 90 && sig.Rotate != 180 && sig.Rotate != 270 {
+					continue
+				}
 				cp := sig
 				s.camHub.lastTransform = &cp
 				for _, rx := range s.camHub.receivers {
